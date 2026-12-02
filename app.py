@@ -1,0 +1,699 @@
+# -*- coding: utf-8 -*-
+"""Magyar kulkereskedelem - vezeto dashboard. Minden felhasznaloi szoveg magyarul.
+Forras: data/hungary_comext_monthly.parquet (COMEXT DS-045409, HU, HS2+TOTAL)
+"""
+import html
+import io
+import os
+import re
+import sys
+
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+from plotly.colors import sample_colorscale
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from src.reference import AGGREGATES, COUNTRY_NAMES, HS2_NAMES  # noqa: E402
+
+DATA_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "hungary_comext_monthly.parquet")
+
+# Viridis paletta - 10 lepcsos mintavetelezett viridis (matplotlib)
+# A legnagyobb szegmens kapja a legsoetebb arnyalatot, majd vilagosodik.
+EGYEB_SZIN = "#9E9E9E"
+EGYEB_NEV = "Egyéb"
+BETUTIPUS = "Georgia, 'Times New Roman', Times, serif"
+
+
+def viridis_szinek(n):
+    """n egyenletesen elosztott szin a viridis skalan (a nagyon vilagos vegpontot elkerulve)."""
+    if n <= 0:
+        return []
+    pozicio = [0.0] if n == 1 else [0.95 * i / (n - 1) for i in range(n)]
+    szinek = []
+    for s in sample_colorscale("Viridis", pozicio):
+        r, g, b = (int(float(x)) for x in re.findall(r"[\d.]+", s)[:3])
+        szinek.append(f"#{r:02X}{g:02X}{b:02X}")
+    return szinek
+
+
+def szin_terkep_keszit(csoport_sorrend):
+    """Minden csoport kulon szint kap; az Egyeb mindig szurke."""
+    nevek = [c for c in csoport_sorrend if c != EGYEB_NEV]
+    terkep = dict(zip(nevek, viridis_szinek(len(nevek))))
+    if EGYEB_NEV in csoport_sorrend:
+        terkep[EGYEB_NEV] = EGYEB_SZIN
+    return terkep
+
+
+def szoveg_szin(hex_szin):
+    """Fekete vagy feher felirat a hatter vilagossaga szerint."""
+    r, g, b = (int(hex_szin[i:i + 2], 16) for i in (1, 3, 5))
+    return "#1A1A1A" if 0.299 * r + 0.587 * g + 0.114 * b > 150 else "white"
+
+st.set_page_config(page_title="Termék-külkereskedelem", layout="wide", initial_sidebar_state="expanded")
+
+st.markdown(
+    """
+    <style>
+    html, body, .stApp, .stMarkdown, [data-testid="stSidebar"], input, textarea, button, label, p, li, td, th {font-family: Georgia, 'Times New Roman', Times, serif;}
+    .focim, .alcim, .kpi-kartya, .lista-kartya, .szakasz-cim, .leiras, .abra-cim, .abra-legenda {font-family: Georgia, 'Times New Roman', Times, serif;}
+    .abra-cim {font-size: 17px; font-weight: 700; color: #0B2C4A; margin: 6px 0 4px 0;}
+    .abra-magyarazat {font-size: 12px; color: #5A6B7C; margin: 0 0 6px 0;}
+    .abra-legenda {display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px 0; font-size: 13px; color: #1A1A1A;}
+    .abra-legenda-elem {display: inline-flex; align-items: center; white-space: nowrap;}
+    .abra-legenda-minta {width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; display: inline-block;}
+    .sor-tavolsag {height: 18px;}
+    .focim {font-size: 30px; font-weight: 800; color: #0B2C4A; margin-bottom: 0;}
+    .alcim {font-size: 14px; color: #5A6B7C; margin-top: 4px; margin-bottom: 14px;}
+    .kpi-kartya {background: #FFFFFF; border: 1px solid #E3E8EE; border-radius: 14px; padding: 16px 16px 12px 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.06);}
+    .kpi-cim {font-size: 13px; color: #5A6B7C; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;}
+    .kpi-ertek {font-size: 26px; font-weight: 800; color: #0B2C4A; margin: 6px 0 2px 0;}
+    .kpi-delta {font-size: 13px; font-weight: 600;}
+    .kpi-delta-poz {color: #1B7A4D;}
+    .kpi-delta-neg {color: #B42318;}
+    .kpi-delta-null {color: #5A6B7C;}
+    .kpi-al {font-size: 12px; color: #8A9BAE;}
+    .lista-kartya {background: #FFFFFF; border: 1px solid #E3E8EE; border-radius: 14px; padding: 14px 16px;}
+    .lista-cim {font-size: 13px; font-weight: 700; color: #0B2C4A; margin-bottom: 8px;}
+    .lista-sor {display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; border-bottom: 1px dashed #EEF1F4;}
+    .lista-sor:last-child {border-bottom: none;}
+    .lista-nev {color: #1A1A1A;}
+    .lista-ertek {font-weight: 700; color: #0B2C4A; white-space: nowrap; margin-left: 12px;}
+    .szakasz-cim {font-size: 18px; font-weight: 800; color: #0B2C4A; margin: 18px 0 6px 0;}
+    .leiras {font-size: 13px; color: #5A6B7C; margin-bottom: 10px;}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+# ---------- Formazas ----------
+def fmt_szam(v):
+    if pd.isna(v):
+        return "—"
+    s = f"{v:,.1f}".replace(",", " ").replace(".", ",")
+    return s
+
+
+def fmt_osztas(v):
+    return f"{v:.1f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def fmt_eur(v):
+    """Magyar formatum: Mrd € / M €."""
+    if pd.isna(v):
+        return "—"
+    av = abs(v)
+    if av >= 1_000_000_000:
+        return f"{fmt_szam(v / 1_000_000_000)} Mrd €"
+    if av >= 1_000_000:
+        return f"{fmt_szam(v / 1_000_000)} M €"
+    if av >= 1_000:
+        return f"{fmt_szam(v / 1_000)} E €"
+    return f"{fmt_szam(v)} €"
+
+
+def fmt_szazalek(v):
+    if pd.isna(v):
+        return "—"
+    return f"{str(round(float(v), 1)).replace('.', ',')} %"
+
+
+def fmt_delta_szazalek(v):
+    if pd.isna(v):
+        return "—"
+    elojel = "+" if v >= 0 else ""
+    return f"{elojel}{str(round(float(v), 1)).replace('.', ',')} %"
+
+
+def delta_osztaly(v):
+    if pd.isna(v) or v == 0:
+        return "kpi-delta-null"
+    return "kpi-delta-poz" if v > 0 else "kpi-delta-neg"
+
+
+def honapbol_idoszak(honap: str, bontas: str) -> str:
+    ev = honap[:4]
+    ho = int(honap[5:7])
+    if bontas == "Havi":
+        return honap
+    if bontas == "Negyedéves":
+        negy = (ho - 1) // 3 + 1
+        return f"{ev}-Q{negy}"
+    return ev
+
+
+def elozo_evi_idoszak(időszak: str, bontas: str) -> str:
+    if bontas == "Havi":
+        ev = int(időszak[:4]) - 1
+        return f"{ev:04d}-{időszak[5:7]}"
+    if bontas == "Negyedéves":
+        ev = int(időszak[:4]) - 1
+        return f"{ev:04d}-{időszak[5:]}"
+    return str(int(időszak) - 1)
+
+
+def idoszak_cimke(időszak: str, bontas: str) -> str:
+    if bontas == "Havi":
+        honapok = ["január", "február", "március", "április", "május", "június", "július", "augusztus", "szeptember", "október", "november", "december"]
+        return f"{időszak[:4]}. {honapok[int(időszak[5:7]) - 1]}"
+    if bontas == "Negyedéves":
+        return f"{időszak[:4]}. {időszak[-1]}. negyedév"
+    return f"{időszak}. év"
+
+
+# ---------- Adatbetoltes ----------
+@st.cache_data(show_spinner=False)
+def adat_betoltes():
+    if not os.path.exists(DATA_PATH):
+        return None, []
+    df = pd.read_parquet(DATA_PATH, columns=["month", "partner", "product", "flow", "value_eur"])
+    df["partner"] = df["partner"].astype(str)
+    df["product"] = df["product"].astype(str)
+    df["flow"] = df["flow"].astype(int)
+    df["value_eur"] = pd.to_numeric(df["value_eur"], errors="coerce").fillna(0)
+    honapok = sorted(df["month"].unique().tolist())
+    return df, honapok
+
+
+df, honapok = adat_betoltes()
+
+st.markdown('<div class="focim">Hazai termék-külkereskedelem</div>', unsafe_allow_html=True)
+st.markdown('<div class="alcim">Magyarország kivitele és behozatala (EUROSTAT adatok alapján)</div>', unsafe_allow_html=True)
+
+if df is None or len(honapok) == 0:
+    st.error("Adatfájl nem található. Futtassa a scripts/fetch_full.py fájlt, vagy a bemutatóhoz a scripts/generate_demo.py fájlt.")
+    st.stop()
+
+# ---------- Oldalsav: globalis beallitasok ----------
+with st.sidebar:
+    st.markdown("### Oldal kiválasztása")
+    oldal = st.radio(
+        "Oldal",
+        ["Földrajzi bontás", "Termékbontás", "Lekérdezés"],
+        label_visibility="collapsed",
+    )
+    st.markdown("---")
+    st.markdown("### Globális beállítások")
+    st.markdown("Időszak")
+    alap_kezdo_idx = max(0, len(honapok) - 36) if len(honapok) >= 2 else 0
+    kezdo = st.selectbox("Kezdő hónap", honapok, index=alap_kezdo_idx)
+    zaró_idx = honapok.index(kezdo)
+    zaro_lehet = honapok[zaró_idx:]
+    zaro = st.selectbox("Záró hónap", zaro_lehet, index=len(zaro_lehet) - 1)
+    bontas = st.radio("Időbeli bontás", ["Havi", "Negyedéves", "Éves"])
+    megjelenites = st.radio("Megjelenítés", ["Euró (€)", "Adott időszaki összeg arányában (%)"])
+    szazalekos = megjelenites == "Adott időszaki összeg arányában (%)"
+    st.markdown("---")
+    st.markdown(f"Elérhető időszak: {honapok[0]} – {honapok[-1]}")
+
+# Szurt idoszak honapjai
+valasztott_honapok = [h for h in honapok if kezdo <= h <= zaro]
+df_idoszak = df[df["month"].isin(valasztott_honapok)].copy()
+df_idoszak["idoszak"] = df_idoszak["month"].apply(lambda h: honapbol_idoszak(h, bontas))
+idoszakok = sorted(df_idoszak["idoszak"].unique().tolist())
+legfrissebb_idoszak = idoszakok[-1] if idoszakok else None
+elozo_evi = elozo_evi_idoszak(legfrissebb_idoszak, bontas) if legfrissebb_idoszak else None
+
+# Vilagosszesen idoszakonkent es forgalmankent: a reszletes HS2 sorok osszege
+vilag = (
+    df[df["month"].isin(valasztott_honapok) & (df["product"] != "TOTAL")]
+    .copy()
+)
+vilag["idoszak"] = vilag["month"].apply(lambda h: honapbol_idoszak(h, bontas))
+vilag_osszes = vilag.groupby(["idoszak", "flow"])["value_eur"].sum().to_dict()
+
+
+def vilag_ertek(idoszak, flow):
+    return vilag_osszes.get((idoszak, flow), 0)
+
+
+def vilag_idoszaki_osszeg(flow):
+    return sum(vilag_ertek(idszak, flow) for idszak in idoszakok)
+
+
+def osszesitett(df_szurt, csoportositas):
+    """df_szurt: mar szurt partner/termek halmaz. Csoportosit idoszak x flow x csoport."""
+    if df_szurt.empty:
+        return pd.DataFrame(columns=["idoszak", "flow", "csoport", "value_eur"])
+    g = df_szurt.groupby(["idoszak", "flow", csoportositas], as_index=False)["value_eur"].sum()
+    return g.rename(columns={csoportositas: "csoport"})
+
+
+def kpi_ertekek(df_szurt):
+    """Legfrissebb idoszak + elozo evi azonos idoszak osszesitve."""
+    def osszeg(idoszak_lista, flow):
+        m = df_szurt[df_szurt["month"].isin(idoszak_lista) & (df_szurt["flow"] == flow)]["value_eur"].sum()
+        return float(m)
+    # Legfrissebb idoszak honapjai
+    leg_honapok = [h for h in valasztott_honapok if honapbol_idoszak(h, bontas) == legfrissebb_idoszak]
+    # Elozo evi azonos idoszak honapjai (lehet, hogy a valasztott idoszakon kivul van)
+    elozo_honapok = []
+    for h in honapok:
+        if honapbol_idoszak(h, bontas) == elozo_evi:
+            elozo_honapok.append(h)
+    kiv = osszeg(leg_honapok, 2)
+    beh = osszeg(leg_honapok, 1)
+    egy = kiv - beh
+    kiv_e = osszeg(elozo_honapok, 2)
+    beh_e = osszeg(elozo_honapok, 1)
+    egy_e = kiv_e - beh_e
+    def delta_sz(v, ve):
+        if ve == 0 or pd.isna(ve):
+            return None
+        return (v - ve) / abs(ve) * 100
+    return {
+        "kivitel": kiv, "behozatal": beh, "egyenleg": egy,
+        "kivitel_elozo": kiv_e, "behozatal_elozo": beh_e, "egyenleg_elozo": egy_e,
+        "kivitel_delta": delta_sz(kiv, kiv_e),
+        "behozatal_delta": delta_sz(beh, beh_e),
+        "egyenleg_valtozas": egy - egy_e,
+        "leg_honapok": leg_honapok,
+    }
+
+
+def kpi_kartya(cim, ertek, delta_szoveg, delta_ert, al_szoveg, szazalekos, vilag_nevezo=None):
+    if szazalekos and vilag_nevezo not in (None, 0):
+        fo = fmt_szazalek(ertek / vilag_nevezo * 100)
+    else:
+        fo = fmt_eur(ertek)
+    if delta_ert is None:
+        delta_html = '<div class="kpi-delta kpi-delta-null">—</div>'
+    else:
+        delta_html = f'<div class="kpi-delta {delta_osztaly(delta_ert)}">{delta_szoveg}</div>'
+    st.markdown(
+        f'<div class="kpi-kartya"><div class="kpi-cim">{cim}</div><div class="kpi-ertek">{fo}</div>{delta_html}<div class="kpi-al">{al_szoveg}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def top3_lista(cim, sorok, szazalekos, vilag_nevezo):
+    # sorok: [(nev, ertek)]
+    html = [f'<div class="lista-kartya"><div class="lista-cim">{cim}</div>']
+    for nev, ert in sorok:
+        if szazalekos:
+            ertek = fmt_szazalek(ert / vilag_nevezo * 100) if vilag_nevezo else "—"
+        else:
+            ertek = fmt_eur(ert)
+        html.append(f'<div class="lista-sor"><span class="lista-nev">{nev}</span><span class="lista-ertek">{ertek}</span></div>')
+    if not sorok:
+        html.append('<div class="lista-sor"><span class="lista-nev">Nincs adat</span><span></span></div>')
+    html.append("</div>")
+    st.markdown("".join(html), unsafe_allow_html=True)
+
+
+def halmozott_diagram(agg, cim, szin_terkep, szazalekos, vilag_osszes_dict, x_cim, bontas="Havi"):
+    """agg: idoszak, csoport, value_eur. Visszaad Plotly abra."""
+    if agg.empty:
+        fig = go.Figure()
+        fig.add_annotation(text="Nincs adat", showarrow=False, x=0.5, y=0.5)
+        return fig
+    # Osszesites idoszakonkent
+    agg = agg.copy()
+    agg["idoszak_cimke"] = agg["idoszak"].apply(lambda x: idoszak_cimke(x, bontas))
+    ossz = agg.groupby("idoszak")["value_eur"].sum().to_dict()
+    idoszak_sorrend = [idoszak_cimke(x, bontas) for x in sorted(agg["idoszak"].unique().tolist(), reverse=True)]
+    fig = go.Figure()
+    # Csoportok sorrendje: osszesitett ertek szerint csokkeno,
+    # az Egyeb mindig a rud vegen (jobb oldalon), fuggetlenul a meretetol.
+    csoport_sorrend = agg.groupby("csoport")["value_eur"].sum().sort_values(ascending=False).index.tolist()
+    if EGYEB_NEV in csoport_sorrend:
+        csoport_sorrend = [c for c in csoport_sorrend if c != EGYEB_NEV] + [EGYEB_NEV]
+    for cs in csoport_sorrend:
+        resz = agg[agg["csoport"] == cs].copy()
+        resz = resz.set_index("idoszak").reindex(sorted(agg["idoszak"].unique().tolist())).reset_index()
+        resz["idoszak_cimke"] = resz["idoszak"].apply(lambda x: idoszak_cimke(x, bontas))
+        resz["value_eur"] = resz["value_eur"].fillna(0)
+        vilag_ertekek = [
+            vilag_osszes_dict.get(idsz, 0) for idsz in resz["idoszak"]
+        ]
+        if szazalekos:
+            x_ertekek = [
+                value / total * 100 if total else 0
+                for value, total in zip(resz["value_eur"], vilag_ertekek)
+            ]
+        else:
+            x_ertekek = resz["value_eur"].tolist()
+        szazalekok = []
+        for (_, sor), vilag_ertek in zip(resz.iterrows(), vilag_ertekek):
+            o = ossz.get(sor["idoszak"], 0)
+            if szazalekos:
+                sz = sor["value_eur"] / vilag_ertek * 100 if vilag_ertek else 0
+            else:
+                sz = sor["value_eur"] / o * 100 if o else 0
+            szazalekok.append(f"{fmt_osztas(sz)} %" if sz > 0 else "")
+        fig.add_trace(
+            go.Bar(
+                y=resz["idoszak_cimke"].tolist(),
+                x=x_ertekek,
+                name=cs,
+                orientation="h",
+                marker_color=szin_terkep.get(cs, "#6A8DAD"),
+                text=szazalekok,
+                textposition="inside",
+                constraintext="inside",
+                textfont=dict(color=szoveg_szin(szin_terkep.get(cs, "#6A8DAD")), size=11, family=BETUTIPUS),
+                hovertemplate=(
+                    f"Csoport: {cs}<br>Időszak: %{{y}}<br>"
+                    + ("Világ összesen arányában: %{x:.1f} %" if szazalekos else "Érték: %{x:,.1f} €")
+                    + "<extra></extra>"
+                ),
+                cliponaxis=False,
+            )
+        )
+    # Osszesen feliratok a rudak vegen
+    for idsz in sorted(agg["idoszak"].unique().tolist()):
+        o = ossz.get(idsz, 0)
+        idsz_cimke = idoszak_cimke(idsz, bontas)
+        if szazalekos:
+            v = vilag_osszes_dict.get(idsz, 0)
+            felirat = fmt_szazalek(o / v * 100) if v else "—"
+            xpos = (o / v * 100) if v else 0
+        else:
+            felirat = fmt_eur(o)
+            xpos = o
+        fig.add_annotation(x=xpos, y=idsz_cimke, text=felirat, showarrow=False, xanchor="left", xshift=6, font=dict(size=12, color="#0B2C4A", family=BETUTIPUS))
+    idoszaki_osszegek = {}
+    for trace in fig.data:
+        for period_label, ertek in zip(trace.y, trace.x):
+            idoszaki_osszegek[period_label] = idoszaki_osszegek.get(period_label, 0) + ertek
+    max_x = max(idoszaki_osszegek.values(), default=0)
+    if szazalekos:
+        tickvals = [max_x * i / 5 for i in range(6)]
+        ticktext = [f"{fmt_osztas(tick)} %" for tick in tickvals]
+    else:
+        egyseg = 1_000_000_000 if max_x >= 1_000_000_000 else 1_000_000
+        prefix = "Mrd €" if egyseg == 1_000_000_000 else "M €"
+        tickvals = [max_x * i / 5 for i in range(6)]
+        ticktext = [
+            f"{fmt_osztas(tick / egyseg)} {prefix}" for tick in tickvals
+        ]
+    fig.update_layout(
+        barmode="stack",
+        height=max(380, len(idoszak_sorrend) * 42 + 80),
+        margin=dict(l=90, r=90, t=20, b=60),
+        xaxis=dict(
+            tickmode="array",
+            tickvals=tickvals,
+            ticktext=ticktext,
+            range=[0, max_x * 1.2 if max_x else 1],
+        ),
+        showlegend=False,
+        font=dict(family=BETUTIPUS, color="#1A1A1A"),
+        hoverlabel=dict(font=dict(family=BETUTIPUS)),
+        xaxis_title=x_cim,
+        yaxis_title="Időszak",
+        yaxis=dict(categoryorder="array", categoryarray=idoszak_sorrend),
+        plot_bgcolor="white",
+        paper_bgcolor="white",
+    )
+    fig.update_xaxes(gridcolor="#EEF1F4")
+    fig.update_yaxes(gridcolor="#EEF1F4")
+    return fig
+
+
+def abra_megjelenit(fig, cim, szazalekos):
+    """Cim + a savok sorrendjet kovető jelmagyarazat az abra folott (HTML, sosem takarja az abrat)."""
+    magyarazat = (
+        "A sávon belüli címkék az egyes kategóriák értékét mutatják az adott időszak "
+        "összes sorának összegéhez képest; a sáv végén a kiválasztott "
+        "kategóriák együttes aránya látható."
+        if szazalekos
+        else "A sávon belüli százalékok az adott időszak kiválasztott kategóriáinak "
+        "összegéből való részesedést mutatják; a sáv végén ezek összege látható euróban."
+    )
+    elemek = "".join(
+        f'<span class="abra-legenda-elem"><span class="abra-legenda-minta" style="background:{t.marker.color}"></span>{html.escape(t.name)}</span>'
+        for t in fig.data
+    )
+    st.markdown(
+        f'<div class="abra-cim">{html.escape(cim)}</div>'
+        f'<div class="abra-magyarazat">{html.escape(magyarazat)}</div>'
+        f'<div class="abra-legenda">{elemek}</div>',
+        unsafe_allow_html=True,
+    )
+    st.plotly_chart(fig, width="stretch")
+
+
+def top_n_atcsoportositas(agg, n):
+    """agg: idoszak, flow, csoport, value. Flow-onkent kulon top N + Egyeb."""
+    out_list = []
+    for flow in [1, 2]:
+        resz = agg[agg["flow"] == flow].copy()
+        if resz.empty:
+            continue
+        ossz_csoport = resz.groupby("csoport")["value_eur"].sum().sort_values(ascending=False)
+        megtart = ossz_csoport.head(n).index.tolist()
+        resz["csoport2"] = resz["csoport"].apply(lambda c: c if c in megtart else EGYEB_NEV)
+        resz = resz.groupby(["idoszak", "flow", "csoport2"], as_index=False)["value_eur"].sum()
+        resz = resz.rename(columns={"csoport2": "csoport"})
+        out_list.append(resz)
+    if not out_list:
+        return pd.DataFrame(columns=["idoszak", "flow", "csoport", "value_eur"])
+    return pd.concat(out_list, ignore_index=True)
+
+
+# ---------- FOLDRAJZI OLDAL ----------
+if oldal == "Földrajzi bontás":
+    st.markdown('<div class="szakasz-cim">Földrajzi bontás</div>', unsafe_allow_html=True)
+    st.markdown('<div class="leiras">Válassza ki, mely országokkal vagy országcsoportokkal számoljon az áttekintés. Az aggregátumok a nyers országadatokból számítódnak, átfedés esetén a rendszer az uniót veszi.</div>', unsafe_allow_html=True)
+
+    aggregatum_nevek = list(AGGREGATES.keys())
+    orszag_nevek = sorted([COUNTRY_NAMES[c] for c in COUNTRY_NAMES if c != "HU"], key=lambda x: x)
+    nev_kod = {v: k for k, v in COUNTRY_NAMES.items()}
+    valaszthato = aggregatum_nevek + orszag_nevek
+
+    col_sz1, col_sz2 = st.columns([3, 1])
+    with col_sz1:
+        kivalasztott = st.multiselect("Országok és országcsoportok", valaszthato, default=["Világ összesen"])
+    with col_sz2:
+        n_kategoria = st.selectbox("Megjelenített kategóriák száma", [3, 4, 5, 6, 7, 8, 10], index=2)
+
+    # Unio kepzese
+    partner_hal = set()
+    for val in kivalasztott:
+        if val in AGGREGATES:
+            partner_hal.update(AGGREGATES[val])
+        elif val in nev_kod:
+            partner_hal.add(nev_kod[val])
+    if not kivalasztott:
+        st.warning("Válasszon legalább egy országot vagy országcsoportot.")
+        st.stop()
+
+    df_geo = df_idoszak[(df_idoszak["partner"].isin(partner_hal)) & (df_idoszak["product"] != "TOTAL")].copy()
+    df_geo["csoport"] = df_geo["product"].map(HS2_NAMES).fillna(df_geo["product"])
+    kpi_df = df_idoszak[
+        df_idoszak["partner"].isin(partner_hal)
+        & (df_idoszak["product"] != "TOTAL")
+    ]
+    kpi = kpi_ertekek(kpi_df)
+
+    # KPI sor
+    c1, c2, c3 = st.columns(3, gap="large")
+    vilag_kiv = vilag_ertek(legfrissebb_idoszak, 2)
+    vilag_beh = vilag_ertek(legfrissebb_idoszak, 1)
+    # Egyenleg szazalekos nevezonek a vilag kivitel-behozatal kulonbseget vesszuk
+    vilag_egy = vilag_kiv - vilag_beh
+    with c1:
+        kpi_kartya("Kivitel", kpi["kivitel"], f"{fmt_delta_szazalek(kpi['kivitel_delta'])} az előző év azonos időszakához képest", kpi["kivitel_delta"], idoszak_cimke(legfrissebb_idoszak, bontas), szazalekos, vilag_kiv)
+    with c2:
+        kpi_kartya("Behozatal", kpi["behozatal"], f"{fmt_delta_szazalek(kpi['behozatal_delta'])} az előző év azonos időszakához képest", kpi["behozatal_delta"], idoszak_cimke(legfrissebb_idoszak, bontas), szazalekos, vilag_beh)
+    with c3:
+        if szazalekos:
+            # Egyenleg %-ban: nem ertelmezheto egyetlen nevezovel, ezert euroban mutatjuk a valtozast
+            kpi_kartya("Kereskedelmi egyenleg", kpi["egyenleg"], f"Változás: {fmt_eur(kpi['egyenleg_valtozas'])}", 0 if kpi["egyenleg_valtozas"] == 0 else (1 if kpi["egyenleg_valtozas"] > 0 else -1), idoszak_cimke(legfrissebb_idoszak, bontas), False, None)
+        else:
+            kpi_kartya("Kereskedelmi egyenleg", kpi["egyenleg"], f"Változás: {fmt_eur(kpi['egyenleg_valtozas'])} az előző év azonos időszakához képest", 0 if kpi["egyenleg_valtozas"] == 0 else (1 if kpi["egyenleg_valtozas"] > 0 else -1), idoszak_cimke(legfrissebb_idoszak, bontas), False, None)
+
+    # Top 3 kategoriak
+    ossz_termek = df_geo.groupby(["flow", "csoport"])["value_eur"].sum().reset_index()
+    top_kiv = ossz_termek[ossz_termek["flow"] == 2].sort_values("value_eur", ascending=False).head(3)
+    top_beh = ossz_termek[ossz_termek["flow"] == 1].sort_values("value_eur", ascending=False).head(3)
+    vilag_kiv_kivalasztott = vilag_idoszaki_osszeg(2)
+    vilag_beh_kivalasztott = vilag_idoszaki_osszeg(1)
+    st.markdown('<div class="sor-tavolsag"></div>', unsafe_allow_html=True)
+    d1, d2 = st.columns(2, gap="large")
+    with d1:
+        top3_lista("3 legnagyobb exportkategória", [(r["csoport"], r["value_eur"]) for _, r in top_kiv.iterrows()], szazalekos, vilag_kiv_kivalasztott)
+    with d2:
+        top3_lista("3 legnagyobb importkategória", [(r["csoport"], r["value_eur"]) for _, r in top_beh.iterrows()], szazalekos, vilag_beh_kivalasztott)
+
+    # Diagramok
+    agg_geo = df_geo.groupby(["idoszak", "flow", "csoport"], as_index=False)["value_eur"].sum()
+    agg_geo = top_n_atcsoportositas(agg_geo, n_kategoria)
+    # Szin terkep
+    ossz_sorrend = agg_geo.groupby("csoport")["value_eur"].sum().sort_values(ascending=False).index.tolist()
+    # Viridis: legnagyobb -> legkisebb, Egyeb mindig szurke es a vegen
+    ossz_sorrend = [c for c in ossz_sorrend if c != EGYEB_NEV] + ([EGYEB_NEV] if EGYEB_NEV in ossz_sorrend else [])
+    szin_terkep = szin_terkep_keszit(ossz_sorrend)
+
+
+    # Vilag osszes flow-onkent idoszakonkent a %-os nezethez
+    vilag_flow = {}
+    for idsz in idoszakok:
+        vilag_flow[(idsz, 1)] = vilag_ertek(idsz, 1)
+        vilag_flow[(idsz, 2)] = vilag_ertek(idsz, 2)
+
+    st.markdown('<div class="sor-tavolsag"></div>', unsafe_allow_html=True)
+    e1, e2 = st.columns(2, gap="large")
+    with e1:
+        agg_kiv = agg_geo[agg_geo["flow"] == 2].copy()
+        vilag_dict_kiv = {k: vilag_flow[(k, 2)] for k in idoszakok}
+        fig_kiv = halmozott_diagram(agg_kiv, "Kivitel termékkategóriák szerint", szin_terkep, szazalekos, vilag_dict_kiv, "A teljes magyar kivitel %-ában" if szazalekos else "Érték (euró)", bontas)
+        abra_megjelenit(fig_kiv, "Kivitel termékkategóriák szerint", szazalekos)
+    with e2:
+        agg_beh = agg_geo[agg_geo["flow"] == 1].copy()
+        vilag_dict_beh = {k: vilag_flow[(k, 1)] for k in idoszakok}
+        fig_beh = halmozott_diagram(agg_beh, "Behozatal termékkategóriák szerint", szin_terkep, szazalekos, vilag_dict_beh, "A teljes magyar behozatal %-ában" if szazalekos else "Érték (euró)", bontas)
+        abra_megjelenit(fig_beh, "Behozatal termékkategóriák szerint", szazalekos)
+
+# ---------- TERMEK OLDAL ----------
+elif oldal == "Termékbontás":
+    st.markdown('<div class="szakasz-cim">Termékbontás</div>', unsafe_allow_html=True)
+    st.markdown('<div class="leiras">Válassza ki, mely termékkategóriákkal számoljon az áttekintés. A diagramok az országok szerinti megoszlást mutatják.</div>', unsafe_allow_html=True)
+
+    termek_nevek = [HS2_NAMES[c] for c in HS2_NAMES if c != "TOTAL"]
+    termek_kod_nev = {v: k for k, v in HS2_NAMES.items()}
+    col_sz1, col_sz2 = st.columns([3, 1])
+    with col_sz1:
+        kivalasztott_termek = st.multiselect("Termékkategóriák", ["Összes termék"] + termek_nevek, default=["Összes termék"])
+    with col_sz2:
+        n_orszag = st.selectbox("Megjelenített országok száma", [3, 4, 5, 6, 7, 8, 10], index=2)
+
+    if "Összes termék" in kivalasztott_termek:
+        termek_hal = set([c for c in HS2_NAMES if c != "TOTAL"])
+    else:
+        termek_hal = set([termek_kod_nev[v] for v in kivalasztott_termek])
+    if not kivalasztott_termek:
+        st.warning("Válasszon legalább egy termékkategóriát.")
+        st.stop()
+
+    df_term = df_idoszak[df_idoszak["product"].isin(termek_hal)].copy()
+    df_term["csoport"] = df_term["partner"].map(COUNTRY_NAMES).fillna(df_term["partner"])
+    kpi = kpi_ertekek(df_term)
+
+    c1, c2, c3 = st.columns(3, gap="large")
+    vilag_kiv = vilag_ertek(legfrissebb_idoszak, 2)
+    vilag_beh = vilag_ertek(legfrissebb_idoszak, 1)
+    with c1:
+        kpi_kartya("Kivitel", kpi["kivitel"], f"{fmt_delta_szazalek(kpi['kivitel_delta'])} az előző év azonos időszakához képest", kpi["kivitel_delta"], idoszak_cimke(legfrissebb_idoszak, bontas), szazalekos, vilag_kiv)
+    with c2:
+        kpi_kartya("Behozatal", kpi["behozatal"], f"{fmt_delta_szazalek(kpi['behozatal_delta'])} az előző év azonos időszakához képest", kpi["behozatal_delta"], idoszak_cimke(legfrissebb_idoszak, bontas), szazalekos, vilag_beh)
+    with c3:
+        kpi_kartya("Kereskedelmi egyenleg", kpi["egyenleg"], f"Változás: {fmt_eur(kpi['egyenleg_valtozas'])} az előző év azonos időszakához képest", 0 if kpi["egyenleg_valtozas"] == 0 else (1 if kpi["egyenleg_valtozas"] > 0 else -1), idoszak_cimke(legfrissebb_idoszak, bontas), False, None)
+
+    ossz_orszag = df_term.groupby(["flow", "csoport"])["value_eur"].sum().reset_index()
+    top_kiv_o = ossz_orszag[ossz_orszag["flow"] == 2].sort_values("value_eur", ascending=False).head(3)
+    top_beh_o = ossz_orszag[ossz_orszag["flow"] == 1].sort_values("value_eur", ascending=False).head(3)
+    vilag_kiv_kivalasztott = vilag_idoszaki_osszeg(2)
+    vilag_beh_kivalasztott = vilag_idoszaki_osszeg(1)
+    st.markdown('<div class="sor-tavolsag"></div>', unsafe_allow_html=True)
+    d1, d2 = st.columns(2, gap="large")
+    with d1:
+        top3_lista("3 legnagyobb export-célország", [(r["csoport"], r["value_eur"]) for _, r in top_kiv_o.iterrows()], szazalekos, vilag_kiv_kivalasztott)
+    with d2:
+        top3_lista("3 legnagyobb import-forrásország", [(r["csoport"], r["value_eur"]) for _, r in top_beh_o.iterrows()], szazalekos, vilag_beh_kivalasztott)
+
+    agg_term = df_term.groupby(["idoszak", "flow", "csoport"], as_index=False)["value_eur"].sum()
+    agg_term = top_n_atcsoportositas(agg_term, n_orszag)
+    ossz_sorrend = agg_term.groupby("csoport")["value_eur"].sum().sort_values(ascending=False).index.tolist()
+    # Viridis: legnagyobb -> legkisebb, Egyeb mindig szurke es a vegen
+    ossz_sorrend = [c for c in ossz_sorrend if c != EGYEB_NEV] + ([EGYEB_NEV] if EGYEB_NEV in ossz_sorrend else [])
+    szin_terkep = szin_terkep_keszit(ossz_sorrend)
+
+
+    vilag_flow = {}
+    for idsz in idoszakok:
+        vilag_flow[(idsz, 1)] = vilag_ertek(idsz, 1)
+        vilag_flow[(idsz, 2)] = vilag_ertek(idsz, 2)
+
+    st.markdown('<div class="sor-tavolsag"></div>', unsafe_allow_html=True)
+    e1, e2 = st.columns(2, gap="large")
+    with e1:
+        agg_kiv = agg_term[agg_term["flow"] == 2].copy()
+        vilag_dict_kiv = {k: vilag_flow[(k, 2)] for k in idoszakok}
+        fig_kiv = halmozott_diagram(agg_kiv, "Kivitel országok szerint", szin_terkep, szazalekos, vilag_dict_kiv, "A teljes magyar kivitel %-ában" if szazalekos else "Érték (euró)", bontas)
+        abra_megjelenit(fig_kiv, "Kivitel országok szerint", szazalekos)
+    with e2:
+        agg_beh = agg_term[agg_term["flow"] == 1].copy()
+        vilag_dict_beh = {k: vilag_flow[(k, 1)] for k in idoszakok}
+        fig_beh = halmozott_diagram(agg_beh, "Behozatal országok szerint", szin_terkep, szazalekos, vilag_dict_beh, "A teljes magyar behozatal %-ában" if szazalekos else "Érték (euró)", bontas)
+        abra_megjelenit(fig_beh, "Behozatal országok szerint", szazalekos)
+
+# ---------- LEKERDEZES OLDAL ----------
+else:
+    st.markdown('<div class="szakasz-cim">Lekérdezés</div>', unsafe_allow_html=True)
+    st.markdown('<div class="leiras">Válasszon országokat és termékkategóriákat. A táblázat mindig euróban mutatja az értékeket, függetlenül a globális Megjelenítés beállítástól. A részletes táblázatot Excel fájlként is letöltheti.</div>', unsafe_allow_html=True)
+
+    aggregatum_nevek = list(AGGREGATES.keys())
+    orszag_nevek = sorted([COUNTRY_NAMES[c] for c in COUNTRY_NAMES if c != "HU"], key=lambda x: x)
+    nev_kod = {v: k for k, v in COUNTRY_NAMES.items()}
+    valaszthato_o = aggregatum_nevek + orszag_nevek
+    termek_nevek = [HS2_NAMES[c] for c in HS2_NAMES if c != "TOTAL"]
+    termek_kod_nev = {v: k for k, v in HS2_NAMES.items()}
+
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        q_orszag = st.multiselect("Országok és országcsoportok", valaszthato_o, default=["Németország", "Ausztria"])
+    with col2:
+        q_termek = st.multiselect("Termékkategóriák", termek_nevek, default=["Járművek", "Elektromos gépek, felszerelések"])
+    with col3:
+        q_forgalom = st.selectbox("Mutatott forgalom", ["Kivitel", "Behozatal", "Egyenleg", "Kivitel és behozatal"])
+
+    partner_hal = set()
+    for val in q_orszag:
+        if val in AGGREGATES:
+            partner_hal.update(AGGREGATES[val])
+        elif val in nev_kod:
+            partner_hal.add(nev_kod[val])
+    termek_hal = set([termek_kod_nev[v] for v in q_termek])
+
+    if not partner_hal or not termek_hal:
+        st.warning("Válasszon legalább egy országot és egy termékkategóriát.")
+        st.stop()
+
+    df_q = df_idoszak[(df_idoszak["partner"].isin(partner_hal)) & (df_idoszak["product"].isin(termek_hal))].copy()
+    # Pivot forgalom szerint
+    piv = df_q.pivot_table(index=["idoszak", "partner", "product"], columns="flow", values="value_eur", aggfunc="sum", fill_value=0).reset_index()
+    for col in [1, 2]:
+        if col not in piv.columns:
+            piv[col] = 0
+    piv["egyenleg"] = piv[2] - piv[1]
+
+    sorok = []
+    for _, r in piv.iterrows():
+        alap = {"Időszak": idoszak_cimke(r["idoszak"], bontas), "_idoszak_kod": r["idoszak"], "Ország": COUNTRY_NAMES.get(r["partner"], r["partner"]), "Termékkategória": HS2_NAMES.get(r["product"], r["product"])}
+        if q_forgalom == "Kivitel":
+            sorok.append({**alap, "Forgalom": "Kivitel", "Érték": r[2]})
+        elif q_forgalom == "Behozatal":
+            sorok.append({**alap, "Forgalom": "Behozatal", "Érték": r[1]})
+        elif q_forgalom == "Egyenleg":
+            sorok.append({**alap, "Forgalom": "Egyenleg", "Érték": r["egyenleg"]})
+        else:
+            sorok.append({**alap, "Forgalom": "Kivitel", "Érték": r[2]})
+            sorok.append({**alap, "Forgalom": "Behozatal", "Érték": r[1]})
+    tablazat = pd.DataFrame(sorok)
+    if tablazat.empty:
+        st.warning("Nincs adat a kiválasztott szűrőkre.")
+        st.stop()
+
+    # Lekérdezés oldal: mindig euróban, függetlenül a globális Megjelenítés beállítástól.
+    # A %-os nézet csak a Földrajzi és a Termékbontás oldal diagramjaira és KPI-jaira vonatkozik.
+    tablazat["Érték (euró)"] = tablazat["Érték"].round(0)
+    tablazat = tablazat.drop(columns=["Érték", "_idoszak_kod"], errors="ignore")
+    st.markdown(f"Találatok száma: {len(tablazat)} sor")
+    st.markdown("A táblázat értékei euróban értendők.")
+    st.dataframe(tablazat, width='content', height=520)
+    letoltheto = tablazat
+
+    if len(letoltheto) > 50000:
+        st.warning("A táblázat túl nagy a letöltéshez. Szűkítse a kiválasztást.")
+    else:
+        buf = io.BytesIO()
+        with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+            letoltheto.to_excel(writer, index=False, sheet_name="Adatok")
+        st.download_button("Letöltés Excel fájlként", data=buf.getvalue(), file_name="magyar_kulkereskedelem_lekerdezes.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+st.markdown("---")
+st.markdown("Forrás: Eurostat COMEXT (DS-045409). Az aggregátumok a nyers országadatokból számítódnak.")

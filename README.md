@@ -1,2 +1,112 @@
-# hun_trade_dashboard
-Streamlit dashboard using COMEXT data to visualize international trade in goods of Hungary.
+# Magyar külkereskedelem — COMEXT dashboard
+
+Forrás: Eurostat COMEXT, `DS-045409` — EU külkereskedelem 1988 óta HS2-4-6 és CN8 szerint.
+Riporter: `HU` (Magyarország). Csak nyers országok, aggregátumok nélkül.
+Termékek: `TOTAL` + HS2 fejezetek (01–97). Időszak: 2010-01-tól a legfrissebb hónapig.
+
+## Miért HS2?
+
+A CN8-szintű teljes letöltés (kb. 10 000 termék × ~190 partner × 2 forgalom × ~190 hónap)
+több százmillió sor lenne, nem tárolható GitHubon és nem lekérdezhető gyorsan.
+A HS2-szint (98 termékkód) ugyanazt a vezetői logikát adja, kb. 6–7 millió sorral,
+egyetlen tömörített Parquet fájlban (~50–90 MB).
+
+Ha később CN8-ra van szükség, a `scripts/fetch_full.py` `--product-level` paramétere
+bővíthető, de akkor particionált tárolás és DuckDB / BigQuery kell.
+
+## Projektstruktúra
+
+```
+app.py                          # Streamlit dashboard (magyar nyelvű, 3 oldal)
+src/
+  comext.py                     # COMEXT API kliens, JSON-stat parse, retry
+  reference.py                  # Országok, HS2, kontinensek, aggregátumok
+scripts/
+  fetch_full.py                 # Egyszeri teljes letöltés 2010-01-től
+  update_monthly.py             # Havi frissítés: utolsó 3 hónap felülírása
+  generate_demo.py              # Bemutató adat generálása (ha nincs valódi fájl)
+data/
+  hungary_comext_monthly.parquet # Konszolidált adat (GitHubon tárolva)
+.github/workflows/
+  monthly-update.yml            # Havi automatikus frissítés
+  fetch-full.yml                # Manuális teljes letöltés
+```
+
+## Adatfájl formátuma
+
+`data/hungary_comext_monthly.parquet` — egyetlen Parquet fájl, Snappy tömörítés:
+
+| Oszlop | Típus | Leírás |
+| --- | --- | --- |
+| month | string `YYYY-MM` | Hónap |
+| reporter | string | Mindig `HU` |
+| partner | string | COMEXT partnerkód, pl. `DE`, `EL`, `UK`, `CN` |
+| product | string | `TOTAL` vagy HS2 `01`–`97` |
+| flow | int | `1` = behozatal, `2` = kivitel |
+| value_eur | float | Érték euróban |
+| quantity_100kg | float | Mennyiség 100 kg-ban (ha elérhető) |
+
+Előnyök: oszlopos, gyorsan szűrhető DuckDB-vel, GitHubon tárolható (100 MB alatt),
+verziózható, és a Streamlit `st.cache_data` + DuckDB pushdown-nal kis késleltetéssel
+lekérdezhető. Nem CSV: a CSV lassú, nagy, és nincs típusa.
+
+Görögország kódja COMEXT-ben `EL`, az Egyesült Királyságé `UK` (nem `GR` / `GB`).
+
+## Telepítés
+
+```bash
+uv python install
+uv sync --locked --no-dev --no-install-project
+```
+
+## Egyszeri letöltés
+
+```bash
+uv run --no-sync python scripts/fetch_full.py --start 2010-01 --out data/hungary_comext_monthly.parquet
+```
+
+Kb. 1500 API-hívás, 4 szállal, újraindítható (checkpoint). Ne kérj le egyszerre
+minden partnert és minden terméket — a COMEXT 413-as aszinkron válasszal tér vissza.
+A script partnereként és 24 hónapos ablakonként darabol.
+
+## Dashboard futtatása
+
+```bash
+uv run --no-sync streamlit run app.py
+```
+
+## Havi frissítés helyben
+
+```bash
+uv run --no-sync python scripts/update_monthly.py --out data/hungary_comext_monthly.parquet --months 4
+```
+
+Ez csak az utolsó 4 hónapot tölti le újra (3 hónap felülírás + 1 hónap biztonsági
+átfedés a revíziók miatt), majd a Parquet-ben kicseréli azokat a hónapokat.
+
+## GitHub automatizáció
+
+- `monthly-update.yml`: minden hónap 20-án 06:00 UTC-kor a `uv.lock` alapján
+  telepíti a függőségeket, smoke testet futtat, lefuttatja `update_monthly.py`-t,
+  és ha változott a Parquet, commitolja.
+
+A Parquet 100 MB alatti, ezért sima Git tárolás elég. Ha 100 MB fölé nőne,
+kapcsolj Git LFS-re (`git lfs track "*.parquet"`).
+
+## Megjegyzések a dashboard logikájához
+
+- Aggregátumok (EU, V4, szomszédok, kontinensek, világ) **a nyers adatokból**
+  számítódnak, nem a COMEXT aggregátumaiból, így nincs dupla számolás.
+- Ha a felhasználó egy aggregátumot és annak egy tagországát is kiválasztja,
+  a dashboard az **uniót** veszi, nem az összeget.
+- Időbeli aggregálás (havi / negyedéves / éves) az alkalmazásban történik.
+- %-os nézetben a nevező mindig a teljes magyar forgalom (világösszesen)
+  az adott időszakban és forgalomban.
+
+## Diagramok
+
+Halmozott oszlopdiagramok: viridis paletta, szegmensek nagyság szerint csökkenő sorrendben, az Egyéb kategória mindig a rúd végén, szürkével (#9E9E9E). A Lekérdezés oldal mindig euróban mutatja az értékeket, függetlenül a globális Megjelenítés beállítástól.
+
+## Helyi első letöltés
+
+Lásd `LOCAL_FETCH.md` és `scripts/fetch_local.py` — először smoke test (1 hónap, 2 partner), majd teljes futás háttérben, checkpointtel újraindítható.

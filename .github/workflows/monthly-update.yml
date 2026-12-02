@@ -1,0 +1,46 @@
+name: Havi frissítés
+
+on:
+  schedule:
+    - cron: "0 6 20 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  frissites:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Kód letöltése
+        uses: actions/checkout@v4
+      - name: uv beállítása
+        uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Python telepítése
+        run: uv python install
+      - name: Függőségek szinkronizálása
+        run: uv sync --locked --no-dev --no-install-project
+      - name: COMEXT smoke test
+        run: uv run --no-sync python scripts/fetch_local.py --smoke-only --out data/hungary_comext_monthly.parquet
+      - name: Utolsó 4 hónap frissítése
+        run: uv run --no-sync python scripts/update_monthly.py --out data/hungary_comext_monthly.parquet --months 4
+      - name: Változás ellenőrzése
+        id: valtozas
+        run: |
+          if git diff --quiet -- data/hungary_comext_monthly.parquet; then
+            echo "valtozott=false" >> $GITHUB_OUTPUT
+          else
+            echo "valtozott=true" >> $GITHUB_OUTPUT
+          fi
+      - name: Commit és push
+        if: steps.valtozas.outputs.valtozott == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/hungary_comext_monthly.parquet
+          git commit -m "Adatfrissítés: COMEXT havi frissítés"
+          git push
