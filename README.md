@@ -18,7 +18,7 @@ bővíthető, de akkor particionált tárolás és DuckDB / BigQuery kell.
 ## Projektstruktúra
 
 ```
-app.py                          # Streamlit dashboard (magyar nyelvű, 3 oldal)
+app.py                          # Streamlit dashboard (magyar nyelvű, 4 oldal)
 src/
   comext.py                     # COMEXT API kliens, JSON-stat parse, retry
   reference.py                  # Országok, HS2, kontinensek, aggregátumok
@@ -105,6 +105,9 @@ kapcsolj Git LFS-re (`git lfs track "*.parquet"`).
   az adott időszakban és forgalomban.
 
 ## Diagramok
+
+Az első, Áttekintés oldal a teljes külkereskedelmi forgalmat mutatja, és csak az időszak- valamint időbeli bontási beállításokat követi. A földrajzi és termékoldal szűrői, valamint a globális euró/százalék nézet nem módosítják.
+Az intra-/extra-EU besorolás a `src/reference.py` jelenlegi `Európai Unió` és `EU-n kívüli országok` aggregátumait használja, nem a történeti tagságot.
 
 Halmozott oszlopdiagramok: viridis paletta, szegmensek nagyság szerint csökkenő sorrendben, az Egyéb kategória mindig a rúd végén, szürkével (#9E9E9E). A Lekérdezés oldal mindig euróban mutatja az értékeket, függetlenül a globális Megjelenítés beállítástól.
 

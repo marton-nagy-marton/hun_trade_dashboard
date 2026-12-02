@@ -12,9 +12,11 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 from plotly.colors import sample_colorscale
+from plotly.subplots import make_subplots
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from src.reference import AGGREGATES, COUNTRY_NAMES, HS2_NAMES, SPECIAL_PARTNER_NAMES  # noqa: E402
+from src.overview import prepare_overview_data, top_n_distribution  # noqa: E402
+from src.reference import AGGREGATES, COUNTRY_NAMES, HS2_NAMES, SPECIAL_PARTNER_CODES, SPECIAL_PARTNER_NAMES  # noqa: E402
 
 DATA_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "hungary_comext_monthly.parquet")
 
@@ -38,6 +40,11 @@ def viridis_szinek(n):
         r, g, b = (int(float(x)) for x in re.findall(r"[\d.]+", s)[:3])
         szinek.append(f"#{r:02X}{g:02X}{b:02X}")
     return szinek
+
+
+# Match the 5-color pie palette; its first three colors are purple, blue, and teal.
+OVERVIEW_VIRIDIS = viridis_szinek(5)
+OVERVIEW_CHART_HEIGHT = 420
 
 
 def szin_terkep_keszit(csoport_sorrend):
@@ -66,6 +73,17 @@ st.markdown(
     .abra-legenda {display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px 0; font-size: 13px; color: #1A1A1A;}
     .abra-legenda-elem {display: inline-flex; align-items: center; white-space: nowrap;}
     .abra-legenda-minta {width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; display: inline-block;}
+    .abra-legenda-vonal {width: 18px; height: 0; margin-right: 6px; display: inline-block; border-top: 3px solid;}
+    .abra-legenda-apro {display: flex; flex-wrap: wrap; gap: 3px 8px; margin: 0 0 4px 0; font-size: 10px; color: #1A1A1A;}
+    .abra-legenda-apro .abra-legenda-elem {flex: 0 0 calc(50% - 8px); min-width: 0; white-space: nowrap; overflow: hidden;}
+    .abra-legenda-apro .abra-legenda-minta {flex: 0 0 12px;}
+    .abra-legenda-nev {display: inline-block; min-width: 0; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom;}
+    .overview-chart-head {height: 140px; box-sizing: border-box;}
+    .overview-chart-head .abra-cim {font-size: 12px; line-height: 1.1; margin: 0 0 3px 0;}
+    .overview-chart-head .abra-magyarazat {font-size: 10px; line-height: 1.15; margin-bottom: 3px;}
+    .overview-chart-head .abra-legenda,
+    .overview-chart-head .abra-legenda-apro {margin-bottom: 0;}
+    @media (min-width: 1600px) {.overview-chart-head {height: 118px;}}
     .sor-tavolsag {height: 18px;}
     .focim {font-size: 30px; font-weight: 800; color: #0B2C4A; margin-bottom: 0;}
     .alcim {font-size: 14px; color: #5A6B7C; margin-top: 4px; margin-bottom: 14px;}
@@ -128,6 +146,15 @@ def fmt_delta_szazalek(v):
         return "—"
     elojel = "+" if v >= 0 else ""
     return f"{elojel}{str(round(float(v), 1)).replace('.', ',')} %"
+
+
+def abra_plotly(fig, key=None):
+    """Render a Plotly chart with a transparent canvas to match the page theme."""
+    fig.update_layout(
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+    )
+    st.plotly_chart(fig, width="stretch", key=key, theme="streamlit")
 
 
 def delta_osztaly(v):
@@ -194,9 +221,9 @@ with st.sidebar:
     st.markdown("### Oldal kiválasztása")
     oldal = st.radio(
         "Oldal",
-        ["Földrajzi bontás", "Termékbontás", "Lekérdezés"],
+        ["Áttekintés", "Földrajzi bontás", "Termékbontás", "Lekérdezés"],
         label_visibility="collapsed",
-        help="Váltás az országok szerinti áttekintés, a termékkategóriák szerinti áttekintés és az egyéni lekérdezés között.",
+        help="Váltás az összefoglaló áttekintés, az országok és termékkategóriák szerinti bontás, valamint az egyéni lekérdezés között.",
     )
     st.markdown("---")
     st.markdown("### Beállítások")
@@ -223,9 +250,9 @@ with st.sidebar:
         help="A kiválasztott hónapok havi, negyedéves vagy éves csoportosítása.",
     )
     megjelenites = st.radio(
-        "Megjelenítés",
+        "Megjelenítés (csak földrajzi és termékbontásnál)",
         ["Euró (€)", "Adott időszaki összeg arányában (%)"],
-        help="A diagramokon és a kivitel/behozatal KPI-kon euróértéket vagy a teljes magyar kivitel/behozatal arányát mutatja. A kereskedelmi egyenleg és a Lekérdezés táblázata mindig euróban marad.",
+        help="A diagramokon és a kivitel/behozatal KPI-kon euróértéket vagy a teljes magyar kivitel/behozatal arányát mutatja.",
     )
     szazalekos = megjelenites == "Adott időszaki összeg arányában (%)"
     st.markdown("---")
@@ -455,7 +482,7 @@ def abra_megjelenit(fig, cim, szazalekos):
         f'<div class="abra-legenda">{elemek}</div>',
         unsafe_allow_html=True,
     )
-    st.plotly_chart(fig, width="stretch")
+    abra_plotly(fig)
 
 
 def top_n_atcsoportositas(agg, n):
@@ -476,8 +503,517 @@ def top_n_atcsoportositas(agg, n):
     return pd.concat(out_list, ignore_index=True)
 
 
+def overview_period_label(period, bontas):
+    return idoszak_cimke(period, bontas)
+
+
+def overview_eur_scale(values):
+    maximum = max((abs(float(value)) for value in values), default=0)
+    if maximum >= 1_000_000_000:
+        return 1_000_000_000, "Mrd €"
+    if maximum >= 1_000_000:
+        return 1_000_000, "M €"
+    if maximum >= 1_000:
+        return 1_000, "E €"
+    return 1, "€"
+
+
+def overview_axis_ticks(values):
+    scale, unit = overview_eur_scale(values)
+    maximum = max((abs(float(value)) for value in values), default=0)
+    limit = maximum * 1.15 if maximum else scale
+    ticks = [limit * step / 3 for step in range(-3, 4)]
+    labels = [fmt_osztas(tick / scale) for tick in ticks]
+    return ticks, labels, [-limit, limit], unit
+
+
+def overview_chart_header(fig, title, explanation):
+    legend_items = []
+    for trace in fig.data:
+        if trace.showlegend is False:
+            continue
+        if trace.type == "scatter":
+            color = trace.line.color or "#1A1A1A"
+            swatch = f'<span class="abra-legenda-vonal" style="border-color:{html.escape(str(color), quote=True)}"></span>'
+        else:
+            color = trace.marker.color or "#1A1A1A"
+            swatch = f'<span class="abra-legenda-minta" style="background:{html.escape(str(color), quote=True)}"></span>'
+        legend_items.append(
+            f'<span class="abra-legenda-elem">{swatch}{html.escape(trace.name)}</span>'
+        )
+    st.markdown(
+        f'<div class="overview-chart-head"><div class="abra-cim">{html.escape(title)}</div>'
+        f'<div class="abra-magyarazat">{html.escape(explanation)}</div>'
+        f'<div class="abra-legenda">{"".join(legend_items)}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def overview_pie_colors(labels):
+    named_labels = [label for label in labels if label != EGYEB_NEV]
+    colors = dict(zip(named_labels, viridis_szinek(len(named_labels))))
+    colors[EGYEB_NEV] = EGYEB_SZIN
+    return colors
+
+
+def overview_pie_legend(items):
+    colors = overview_pie_colors([label for label, _ in items])
+    elements = "".join(
+        f'<span class="abra-legenda-elem" title="{html.escape(label, quote=True)}">'
+        f'<span class="abra-legenda-minta" style="background:{colors[label]}"></span>'
+        f'<span class="abra-legenda-nev">{html.escape(label)}</span></span>'
+        for label, _ in items
+    )
+    return f'<div class="abra-legenda-apro">{elements}</div>'
+
+
+def overview_pie_figure(items):
+    fig = go.Figure()
+    if not items:
+        fig.add_annotation(text="Nincs adat", showarrow=False, x=0.5, y=0.5)
+    else:
+        labels, values = zip(*items)
+        total = sum(values)
+        colors = overview_pie_colors(labels)
+        annotations = [
+            f"{fmt_eur(value)}<br>{fmt_szazalek(value / total * 100)}"
+            for value in values
+        ]
+        customdata = [
+            [fmt_eur(value), fmt_szazalek(value / total * 100)]
+            for value in values
+        ]
+        fig.add_trace(
+            go.Pie(
+                labels=list(labels),
+                values=list(values),
+                text=annotations,
+                texttemplate="%{text}",
+                textposition="outside",
+                textfont=dict(family=BETUTIPUS, size=9, color="#1A1A1A"),
+                customdata=customdata,
+                hovertemplate="%{label}<br>%{customdata[0]}<br>%{customdata[1]}<extra></extra>",
+                marker=dict(
+                    colors=[colors[label] for label in labels],
+                    line=dict(color="white", width=1),
+                ),
+                showlegend=False,
+                sort=False,
+                automargin=True,
+            )
+        )
+    fig.update_layout(
+        height=OVERVIEW_CHART_HEIGHT,
+        margin=dict(l=12, r=12, t=10, b=70),
+        uniformtext_minsize=8,
+        uniformtext_mode="show",
+        font=dict(family=BETUTIPUS, color="#1A1A1A"),
+        hoverlabel=dict(font=dict(family=BETUTIPUS)),
+        plot_bgcolor="white",
+        paper_bgcolor="white",
+    )
+    return fig
+
+
+def overview_pie_panel(data, flow, dimension, title, key):
+    totals = (
+        data[data["flow"] == flow]
+        .groupby(dimension)["value_eur"]
+        .sum()
+    )
+    additional_other = 0.0
+    if dimension == "partner":
+        additional_other = float(
+            totals.reindex(SPECIAL_PARTNER_CODES, fill_value=0).sum()
+        )
+        totals = totals.drop(labels=SPECIAL_PARTNER_CODES, errors="ignore")
+        name_map = COUNTRY_NAMES
+        other_description = (
+            "Egyéb: többi ország és speciális kódok."
+        )
+    elif dimension == "product":
+        name_map = HS2_NAMES
+        other_description = "Egyéb: többi termékkategória."
+    else:
+        raise ValueError(f"Unknown pie-chart dimension: {dimension}")
+
+    items = top_n_distribution(totals, additional_other=additional_other)
+    items = [
+        (name_map.get(code, code) if code != EGYEB_NEV else code, value)
+        for code, value in items
+    ]
+    st.markdown(
+        f'<div class="overview-chart-head"><div class="abra-cim">{html.escape(title)}</div>'
+        f'<div class="abra-magyarazat">Szeletek: érték és arány (%). '
+        f'{html.escape(other_description)}</div>'
+        f'{overview_pie_legend(items)}</div>',
+        unsafe_allow_html=True,
+    )
+    abra_plotly(overview_pie_figure(items), key=key)
+
+
+def overview_trade_chart(data, periods, bontas):
+    flow_totals = (
+        data.groupby(["idoszak", "flow"])["value_eur"]
+        .sum()
+        .unstack("flow")
+        .reindex(index=periods, columns=[1, 2], fill_value=0)
+        .fillna(0)
+    )
+    imports = flow_totals[1].astype(float)
+    exports = flow_totals[2].astype(float)
+    balance = exports - imports
+    labels = [overview_period_label(period, bontas) for period in periods]
+    colors = OVERVIEW_VIRIDIS[:3]
+
+    fig = make_subplots(specs=[[{"secondary_y": True}]])
+    fig.add_trace(
+        go.Bar(
+            x=labels,
+            y=exports.tolist(),
+            name="Kivitel",
+            marker_color=colors[0],
+            customdata=[fmt_eur(value) for value in exports],
+            hovertemplate="Kivitel: %{customdata}<extra></extra>",
+        ),
+        secondary_y=False,
+    )
+    fig.add_trace(
+        go.Bar(
+            x=labels,
+            y=(-imports).tolist(),
+            name="Behozatal",
+            marker_color=colors[1],
+            customdata=[fmt_eur(value) for value in imports],
+            hovertemplate="Behozatal: %{customdata}<extra></extra>",
+        ),
+        secondary_y=False,
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=labels,
+            y=balance.tolist(),
+            name="Kereskedelmi egyenleg",
+            mode="lines+markers",
+            line=dict(color=colors[2], width=3),
+            marker=dict(size=6),
+            customdata=[fmt_eur(value) for value in balance],
+            hovertemplate="Kereskedelmi egyenleg: %{customdata}<extra></extra>",
+        ),
+        secondary_y=True,
+    )
+    left_ticks, left_text, left_range, left_unit = overview_axis_ticks(
+        list(exports) + list(-imports)
+    )
+    right_ticks, right_text, right_range, right_unit = overview_axis_ticks(balance)
+    fig.update_layout(
+        barmode="relative",
+        height=OVERVIEW_CHART_HEIGHT,
+        margin=dict(l=56, r=58, t=10, b=70),
+        showlegend=False,
+        font=dict(family=BETUTIPUS, color="#1A1A1A"),
+        hoverlabel=dict(font=dict(family=BETUTIPUS)),
+        plot_bgcolor="white",
+        paper_bgcolor="white",
+    )
+    fig.update_xaxes(
+        tickangle=-45,
+        automargin=True,
+        gridcolor="#EEF1F4",
+        categoryorder="array",
+        categoryarray=labels,
+    )
+    fig.update_yaxes(
+        title_text=f"Forgalom ({left_unit})",
+        tickmode="array",
+        tickvals=left_ticks,
+        ticktext=left_text,
+        range=left_range,
+        gridcolor="#EEF1F4",
+        secondary_y=False,
+    )
+    fig.update_yaxes(
+        title_text=f"Egyenleg ({right_unit})",
+        tickmode="array",
+        tickvals=right_ticks,
+        ticktext=right_text,
+        range=right_range,
+        showgrid=False,
+        secondary_y=True,
+    )
+    return fig
+
+
+def overview_zone_chart(data, flow, periods, bontas):
+    zones = ["EU-n belüli", "EU-n kívüli"]
+    zone_totals = (
+        data[data["flow"] == flow]
+        .groupby(["idoszak", "eu_zone"])["value_eur"]
+        .sum()
+        .unstack("eu_zone")
+        .reindex(index=periods, columns=zones, fill_value=0)
+        .fillna(0)
+    )
+    totals = zone_totals.sum(axis=1)
+    maximum = float(totals.max()) if not totals.empty else 0
+    scale, unit = overview_eur_scale(totals.tolist())
+    labels = [overview_period_label(period, bontas) for period in periods]
+    colors = OVERVIEW_VIRIDIS[:2]
+    fig = go.Figure()
+
+    for zone, color in zip(zones, colors):
+        values = zone_totals[zone].astype(float)
+        percentages = [
+            value / total * 100 if total else 0
+            for value, total in zip(values, totals)
+        ]
+        customdata = [
+            [fmt_eur(value), fmt_szazalek(percent)]
+            for value, percent in zip(values, percentages)
+        ]
+        fig.add_trace(
+            go.Bar(
+                x=labels,
+                y=values.tolist(),
+                name=zone,
+                marker_color=color,
+                text=[
+                    fmt_szazalek(percent) if value > 0 else ""
+                    for value, percent in zip(values, percentages)
+                ],
+                textposition="inside",
+                insidetextanchor="middle",
+                textfont=dict(
+                    family=BETUTIPUS,
+                    color=szoveg_szin(color),
+                    size=10,
+                ),
+                customdata=customdata,
+                hovertemplate=(
+                    "%{x}<br>%{fullData.name}: %{customdata[0]} "
+                    "(%{customdata[1]})<extra></extra>"
+                ),
+            )
+        )
+    fig.add_trace(
+        go.Scatter(
+            x=labels,
+            y=totals.tolist(),
+            mode="text",
+            text=[fmt_osztas(total / scale) for total in totals],
+            textposition="top center",
+            textfont=dict(family=BETUTIPUS, color="#0B2C4A", size=10),
+            showlegend=False,
+            hoverinfo="skip",
+            cliponaxis=False,
+        )
+    )
+    fig.update_layout(
+        barmode="stack",
+        height=OVERVIEW_CHART_HEIGHT,
+        margin=dict(l=56, r=18, t=10, b=70),
+        showlegend=False,
+        font=dict(family=BETUTIPUS, color="#1A1A1A"),
+        hoverlabel=dict(font=dict(family=BETUTIPUS)),
+        plot_bgcolor="white",
+        paper_bgcolor="white",
+    )
+    fig.update_xaxes(
+        tickangle=-45,
+        automargin=True,
+        gridcolor="#EEF1F4",
+        categoryorder="array",
+        categoryarray=labels,
+    )
+    tick_limit = maximum if maximum else scale
+    tick_values = [tick_limit * step / 4 for step in range(5)]
+    fig.update_yaxes(
+        title_text=f"Érték ({unit})",
+        tickmode="array",
+        tickvals=tick_values,
+        ticktext=[fmt_osztas(value / scale) for value in tick_values],
+        range=[0, maximum * 1.22 if maximum else 1],
+        gridcolor="#EEF1F4",
+    )
+    return fig
+
+
+def overview_balance_chart(data, periods, bontas):
+    labels = [overview_period_label(period, bontas) for period in periods]
+    colors = OVERVIEW_VIRIDIS[:2]
+    fig = go.Figure()
+    balances = []
+    for zone, color in zip(["EU-n belüli", "EU-n kívüli"], colors):
+        flow_totals = (
+            data[data["eu_zone"] == zone]
+            .groupby(["idoszak", "flow"])["value_eur"]
+            .sum()
+            .unstack("flow")
+            .reindex(index=periods, columns=[1, 2], fill_value=0)
+            .fillna(0)
+        )
+        balance = flow_totals[2] - flow_totals[1]
+        balances.extend(balance.tolist())
+        fig.add_trace(
+            go.Scatter(
+                x=labels,
+                y=balance.tolist(),
+                name=zone,
+                mode="lines+markers",
+                line=dict(color=color, width=3),
+                marker=dict(size=6),
+                customdata=[fmt_eur(value) for value in balance],
+                hovertemplate="%{x}<br>%{fullData.name}: %{customdata}<extra></extra>",
+            )
+        )
+    ticks, tick_text, axis_range, unit = overview_axis_ticks(balances)
+    fig.update_layout(
+        height=OVERVIEW_CHART_HEIGHT,
+        margin=dict(l=56, r=18, t=10, b=70),
+        showlegend=False,
+        font=dict(family=BETUTIPUS, color="#1A1A1A"),
+        hoverlabel=dict(font=dict(family=BETUTIPUS)),
+        plot_bgcolor="white",
+        paper_bgcolor="white",
+    )
+    fig.update_xaxes(
+        tickangle=-45,
+        automargin=True,
+        gridcolor="#EEF1F4",
+        categoryorder="array",
+        categoryarray=labels,
+    )
+    fig.update_yaxes(
+        title_text=f"Egyenleg ({unit})",
+        tickmode="array",
+        tickvals=ticks,
+        ticktext=tick_text,
+        range=axis_range,
+        gridcolor="#EEF1F4",
+        zeroline=True,
+        zerolinecolor="#7A8793",
+    )
+    return fig
+
+
 # ---------- FOLDRAJZI OLDAL ----------
-if oldal == "Földrajzi bontás":
+if oldal == "Áttekintés":
+    st.markdown('<div class="szakasz-cim">Áttekintés</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="leiras">A teljes magyar külkereskedelmi forgalom összefoglalója.</div>',
+        unsafe_allow_html=True,
+    )
+
+    overview_data = prepare_overview_data(
+        df_idoszak,
+        lambda month: honapbol_idoszak(month, bontas),
+    )
+    overview_kpi = kpi_ertekek(overview_data)
+    k1, k2, k3 = st.columns(3, gap="large")
+    with k1:
+        kpi_kartya(
+            "Kivitel",
+            overview_kpi["kivitel"],
+            f"{fmt_delta_szazalek(overview_kpi['kivitel_delta'])} az előző év azonos időszakához képest",
+            overview_kpi["kivitel_delta"],
+            idoszak_cimke(legfrissebb_idoszak, bontas),
+            False,
+        )
+    with k2:
+        kpi_kartya(
+            "Behozatal",
+            overview_kpi["behozatal"],
+            f"{fmt_delta_szazalek(overview_kpi['behozatal_delta'])} az előző év azonos időszakához képest",
+            overview_kpi["behozatal_delta"],
+            idoszak_cimke(legfrissebb_idoszak, bontas),
+            False,
+        )
+    with k3:
+        kpi_kartya(
+            "Kereskedelmi egyenleg",
+            overview_kpi["egyenleg"],
+            f"Változás: {fmt_eur(overview_kpi['egyenleg_valtozas'])} az előző év azonos időszakához képest",
+            0 if overview_kpi["egyenleg_valtozas"] == 0 else (1 if overview_kpi["egyenleg_valtozas"] > 0 else -1),
+            idoszak_cimke(legfrissebb_idoszak, bontas),
+            False,
+        )
+
+    overview_periods = sorted(overview_data["idoszak"].unique().tolist())
+    st.markdown('<div class="sor-tavolsag"></div>', unsafe_allow_html=True)
+    row_one_left, row_one_right = st.columns(2, gap="large")
+    with row_one_left:
+        trade_fig = overview_trade_chart(overview_data, overview_periods, bontas)
+        overview_chart_header(
+            trade_fig,
+            "Kivitel, behozatal, egyenleg",
+            "Oszlopok: kivitel (+), behozatal (−), bal tengely. Vonal: egyenleg, jobb tengely.",
+        )
+        abra_plotly(trade_fig, key="overview-trade")
+    with row_one_right:
+        row_one_pie_left, row_one_pie_right = st.columns(2, gap="small")
+        with row_one_pie_left:
+            overview_pie_panel(
+                overview_data,
+                2,
+                "product",
+                "Kivitel: top termékek",
+                "overview-products-2",
+            )
+        with row_one_pie_right:
+            overview_pie_panel(
+                overview_data,
+                2,
+                "partner",
+                "Kivitel: top országok",
+                "overview-countries-2",
+            )
+
+    st.markdown('<div class="sor-tavolsag"></div>', unsafe_allow_html=True)
+    row_two_left, row_two_right = st.columns(2, gap="large")
+    with row_two_left:
+        balance_fig = overview_balance_chart(overview_data, overview_periods, bontas)
+        overview_chart_header(
+            balance_fig,
+            "Egyenleg: intra- és extra-EU",
+            "Vonalak: kivitel mínusz behozatal, EU-n belüli és kívüli országokkal számítva.",
+        )
+        abra_plotly(balance_fig, key="overview-eu-balance")
+    with row_two_right:
+        row_two_pie_left, row_two_pie_right = st.columns(2, gap="small")
+        with row_two_pie_left:
+            overview_pie_panel(
+                overview_data,
+                1,
+                "product",
+                "Behozatal: top termékek",
+                "overview-products-1",
+            )
+        with row_two_pie_right:
+            overview_pie_panel(
+                overview_data,
+                1,
+                "partner",
+                "Behozatal: top országok",
+                "overview-countries-1",
+            )
+
+    st.markdown('<div class="sor-tavolsag"></div>', unsafe_allow_html=True)
+    row_three_left, row_three_right = st.columns(2, gap="large")
+    for column, flow, flow_label in [
+        (row_three_left, 2, "Intra-EU és extra-EU kivitel"),
+        (row_three_right, 1, "Intra-EU és extra-EU behozatal"),
+    ]:
+        with column:
+            zone_fig = overview_zone_chart(overview_data, flow, overview_periods, bontas)
+            overview_chart_header(
+                zone_fig,
+                flow_label,
+                "Sávon belül: részarány (%). Felül: teljes forgalom, a tengely egységében.",
+            )
+            abra_plotly(zone_fig, key=f"overview-eu-zone-{flow}")
+
+# ---------- FOLDRAJZI OLDAL ----------
+elif oldal == "Földrajzi bontás":
     st.markdown('<div class="szakasz-cim">Földrajzi bontás</div>', unsafe_allow_html=True)
     st.markdown('<div class="leiras">Válassza ki, mely országokkal vagy országcsoportokkal számoljon az áttekintés.</div>', unsafe_allow_html=True)
 
