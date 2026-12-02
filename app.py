@@ -212,7 +212,7 @@ def adat_betoltes():
 df, honapok = adat_betoltes()
 
 st.markdown('<div class="focim">Hazai termék-külkereskedelem</div>', unsafe_allow_html=True)
-st.markdown('<div class="alcim">Magyarország kivitele és behozatala (EUROSTAT adatok alapján)</div>', unsafe_allow_html=True)
+st.markdown('<div class="alcim">Magyarország kivitele és behozatala (Eurostat-adatok alapján)</div>', unsafe_allow_html=True)
 
 if df is None or len(honapok) == 0:
     st.error("Adatfájl nem található. Futtassa a scripts/fetch_full.py fájlt, vagy a bemutatóhoz a scripts/generate_demo.py fájlt.")
@@ -631,7 +631,7 @@ def overview_pie_panel(data, flow, dimension, title, key):
         totals = totals.drop(labels=SPECIAL_PARTNER_CODES, errors="ignore")
         name_map = COUNTRY_NAMES
         other_description = (
-            "Egyéb: többi ország és speciális kódok."
+            "Egyéb: többi ország."
         )
     elif dimension == "product":
         name_map = HS2_NAMES
@@ -1296,4 +1296,4 @@ else:
         )
 
 st.markdown("---")
-st.markdown("Forrás: Eurostat COMEXT (DS-045409). Az aggregátumok a nyers országadatokból számítódnak.")
+st.caption("Forrás: Eurostat COMEXT")
