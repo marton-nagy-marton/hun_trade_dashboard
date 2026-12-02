@@ -187,11 +187,11 @@ def elozo_evi_idoszak(időszak: str, bontas: str) -> str:
 
 def idoszak_cimke(időszak: str, bontas: str) -> str:
     if bontas == "Havi":
-        honapok = ["január", "február", "március", "április", "május", "június", "július", "augusztus", "szeptember", "október", "november", "december"]
-        return f"{időszak[:4]}. {honapok[int(időszak[5:7]) - 1]}"
+        honapok = ["jan.", "feb.", "már.", "ápr.", "máj.", "jún.", "júl.", "aug.", "szept.", "okt.", "nov.", "dec."]
+        return f"{időszak[:4]} {honapok[int(időszak[5:7]) - 1]}"
     if bontas == "Negyedéves":
-        return f"{időszak[:4]}. {időszak[-1]}. negyedév"
-    return f"{időszak}. év"
+        return f"{időszak[:4]} Q{időszak[-1]}"
+    return f"{időszak}"
 
 
 # ---------- Adatbetoltes ----------
