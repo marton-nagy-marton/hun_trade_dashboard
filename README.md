@@ -96,8 +96,10 @@ kapcsolj Git LFS-re (`git lfs track "*.parquet"`).
 
 ## Megjegyzések a dashboard logikájához
 
-- Aggregátumok (EU, V4, szomszédok, kontinensek, világ) **a nyers adatokból**
-  számítódnak, nem a COMEXT aggregátumaiból, így nincs dupla számolás.
+- Aggregátumok (EU, V4, szomszédok, kontinensek, világ) **a nyers országadatokból**
+  számítódnak, nem a COMEXT aggregátumaiból, így nincs dupla számolás. A dashboard
+  az elemzésből kihagyja a speciális partnerkódokat; ezek a Parquet-fájlban és a
+  letöltési kódban változatlanul megmaradnak.
 - Ha a felhasználó egy aggregátumot és annak egy tagországát is kiválasztja,
   a dashboard az **uniót** veszi, nem az összeget.
 - Időbeli aggregálás (havi / negyedéves / éves) az alkalmazásban történik.

@@ -15,6 +15,7 @@ from plotly.colors import sample_colorscale
 from plotly.subplots import make_subplots
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from src.analysis import exclude_special_partners, selectable_aggregate_names  # noqa: E402
 from src.overview import prepare_overview_data, top_n_distribution  # noqa: E402
 from src.reference import AGGREGATES, COUNTRY_NAMES, HS2_NAMES, SPECIAL_PARTNER_CODES, SPECIAL_PARTNER_NAMES  # noqa: E402
 
@@ -203,6 +204,7 @@ def adat_betoltes():
     df["product"] = df["product"].astype(str)
     df["flow"] = df["flow"].astype(int)
     df["value_eur"] = pd.to_numeric(df["value_eur"], errors="coerce").fillna(0)
+    df = exclude_special_partners(df)
     honapok = sorted(df["month"].unique().tolist())
     return df, honapok
 
@@ -1017,7 +1019,7 @@ elif oldal == "Földrajzi bontás":
     st.markdown('<div class="szakasz-cim">Földrajzi bontás</div>', unsafe_allow_html=True)
     st.markdown('<div class="leiras">Válassza ki, mely országokkal vagy országcsoportokkal számoljon az áttekintés.</div>', unsafe_allow_html=True)
 
-    aggregatum_nevek = list(AGGREGATES.keys())
+    aggregatum_nevek = selectable_aggregate_names()
     orszag_nevek = sorted([COUNTRY_NAMES[c] for c in COUNTRY_NAMES if c != "HU"], key=lambda x: x)
     nev_kod = {v: k for k, v in COUNTRY_NAMES.items()}
     valaszthato = aggregatum_nevek + orszag_nevek
@@ -1204,7 +1206,7 @@ else:
     st.markdown('<div class="szakasz-cim">Lekérdezés</div>', unsafe_allow_html=True)
     st.markdown('<div class="leiras">Válasszon országokat és termékkategóriákat. A táblázat mindig euróban mutatja az értékeket, függetlenül a globális Megjelenítés beállítástól. A részletes táblázatot Excel fájlként is letöltheti.</div>', unsafe_allow_html=True)
 
-    aggregatum_nevek = list(AGGREGATES.keys())
+    aggregatum_nevek = selectable_aggregate_names()
     orszag_nevek = sorted([COUNTRY_NAMES[c] for c in COUNTRY_NAMES if c != "HU"], key=lambda x: x)
     nev_kod = {v: k for k, v in COUNTRY_NAMES.items()}
     valaszthato_o = aggregatum_nevek + orszag_nevek
