@@ -1,31 +1,37 @@
 # -*- coding: utf-8 -*-
 """Referencia tablak: orszagok, HS2, kontinensek, aggregatumok.
-COMEXT kodok: EL = Gorogorszag, UK = Egyesult Kiralysag.
+COMEXT partnerkodok: GR = Gorogorszag, GB = Egyesult Kiralysag, XS = Szerbia.
 """
 
 # Nyers orszagok (aggregatumok nelkul). HU-t nem partnerkent kerjuk.
 PARTNER_CODES = [
-    "AD","AE","AF","AG","AL","AM","AO","AR","AS","AT","AU","AW","AX","AZ",
-    "BA","BB","BD","BE","BF","BG","BH","BI","BJ","BM","BN","BO","BQ","BR","BS","BT","BW","BY","BZ",
-    "CA","CC","CD","CF","CG","CH","CI","CK","CL","CM","CN","CO","CR","CU","CV","CW","CY","CZ",
-    "DE","DJ","DK","DM","DO","DZ","EC","EE","EG","EL","ER","ES","ET",
-    "FI","FJ","FK","FM","FO","FR","GA","GD","GE","GG","GH","GI","GL","GM","GN","GQ","GT","GU","GW","GY",
-    "HK","HN","HR","HT","ID","IE","IL","IM","IN","IO","IQ","IR","IS","IT",
-    "JE","JM","JO","JP","KE","KG","KH","KI","KM","KN","KP","KR","KW","KY","KZ",
-    "LA","LB","LC","LI","LK","LR","LS","LT","LU","LV","LY",
-    "MA","MC","MD","ME","MF","MG","MH","MK","ML","MM","MN","MO","MP","MQ","MR","MS","MT","MU","MV","MW","MX","MY","MZ",
-    "NA","NC","NE","NF","NG","NI","NL","NO","NP","NR","NU","NZ",
-    "OM","PA","PE","PF","PG","PH","PK","PL","PM","PN","PR","PS","PT","PW","PY","QA",
-    "RE","RO","RS","RU","RW","SA","SB","SC","SD","SE","SG","SH","SI","SJ","SK","SL","SM","SN","SO","SR","SS","ST","SV","SX","SY","SZ",
-    "TC","TD","TG","TH","TJ","TK","TL","TM","TN","TO","TR","TT","TV","TW","TZ",
-    "UA","UG","UK","US","UY","UZ","VA","VC","VE","VG","VI","VN","VU","WF","WS","YE","YT","ZA","ZM","ZW",
+    "AD","AE","AF","AG","AI","AL","AM","AN","AO","AQ","AR","AS","AT","AU","AW",
+    "AZ","BA","BB","BD","BE","BF","BG","BH","BI","BJ","BL","BM","BN",
+    "BO","BQ","BR","BS","BT","BV","BW","BY","BZ","CA","CC","CD","CF","CG",
+    "CH","CI","CK","CL","CM","CN","CO","CR","CU","CV","CW","CX","CY","CZ",
+    "DE","DJ","DK","DM","DO","DZ","EC","EE","EG","EH","ER","ES","ET","FI",
+    "FJ","FK","FM","FO","FR","GA","GB","GD","GE","GH","GI","GL","GM",
+    "GN","GQ","GR","GS","GT","GU","GW","GY","HK","HM","HN","HR","HT","ID",
+    "IE","IL","IN","IO","IQ","IR","IS","IT","JM","JO","JP","KE",
+    "KG","KH","KI","KM","KN","KP","KR","KW","KY","KZ","LA","LB","LC","LI",
+    "LK","LR","LS","LT","LU","LV","LY","MA","MD","ME","MG","MH",
+    "MK","ML","MM","MN","MO","MP","MQ","MR","MS","MT","MU","MV","MW","MX",
+    "MY","MZ","NA","NC","NE","NF","NG","NI","NL","NO","NP","NR","NU","NZ",
+    "OM","PA","PE","PF","PG","PH","PK","PL","PM","PN","PS","PT","PW",
+    "PY","QA","RE","RO","RU","RW","SA","SB","SC","SD","SE","SG","SH",
+    "SI","SJ","SK","SL","SM","SN","SO","SR","SS","ST","SV","SX","SY","SZ",
+    "TC","TD","TF","TG","TH","TJ","TK","TL","TM","TN","TO","TR","TT","TV",
+    "TW","TZ","UA","UG","UM","US","UY","UZ","VA","VC","VE","VG","VI","VN",
+    "VU","WF","WS","XC","XK","XL","XS","YE","YT","ZA","ZM","ZW",
 ]
+# AN is retained because COMEXT still has Hungarian observations for it in 2010+.
 
 COUNTRY_NAMES = {
     "AD": "Andorra", "AE": "Egyesült Arab Emírségek", "AF": "Afganisztán",
     "AG": "Antigua és Barbuda", "AL": "Albánia", "AM": "Örményország",
+    "AN": "Holland Antillák",
     "AO": "Angola", "AR": "Argentína", "AS": "Amerikai Szamoa",
-    "AT": "Ausztria", "AU": "Ausztrália", "AW": "Aruba", "AX": "Åland",
+    "AT": "Ausztria", "AU": "Ausztrália", "AW": "Aruba",
     "AZ": "Azerbajdzsán", "BA": "Bosznia-Hercegovina", "BB": "Barbados",
     "BD": "Banglades", "BE": "Belgium", "BF": "Burkina Faso", "BG": "Bulgária",
     "BH": "Bahrein", "BI": "Burundi", "BJ": "Benin", "BM": "Bermuda",
@@ -40,19 +46,19 @@ COUNTRY_NAMES = {
     "CW": "Curaçao", "CY": "Ciprus", "CZ": "Csehország",
     "DE": "Németország", "DJ": "Dzsibuti", "DK": "Dánia", "DM": "Dominika",
     "DO": "Dominikai Köztársaság", "DZ": "Algéria", "EC": "Ecuador",
-    "EE": "Észtország", "EG": "Egyiptom", "EL": "Görögország",
+    "EE": "Észtország", "EG": "Egyiptom", "GR": "Görögország",
     "ER": "Eritrea", "ES": "Spanyolország", "ET": "Etiópia",
     "FI": "Finnország", "FJ": "Fidzsi", "FK": "Falkland-szigetek",
     "FM": "Mikronézia", "FO": "Feröer", "FR": "Franciaország",
-    "GA": "Gabon", "GD": "Grenada", "GE": "Grúzia", "GG": "Guernsey",
+    "GA": "Gabon", "GD": "Grenada", "GE": "Grúzia",
     "GH": "Ghána", "GI": "Gibraltár", "GL": "Grönland", "GM": "Gambia",
     "GN": "Guinea", "GQ": "Egyenlítői-Guinea", "GT": "Guatemala",
     "GU": "Guam", "GW": "Bissau-Guinea", "GY": "Guyana",
     "HK": "Hongkong", "HN": "Honduras", "HR": "Horvátország",
     "HT": "Haiti", "ID": "Indonézia", "IE": "Írország", "IL": "Izrael",
-    "IM": "Man-sziget", "IN": "India", "IO": "Brit Indiai-óceáni Terület",
+    "IN": "India", "IO": "Brit Indiai-óceáni Terület",
     "IQ": "Irak", "IR": "Irán", "IS": "Izland", "IT": "Olaszország",
-    "JE": "Jersey", "JM": "Jamaica", "JO": "Jordánia", "JP": "Japán",
+    "JM": "Jamaica", "JO": "Jordánia", "JP": "Japán",
     "KE": "Kenya", "KG": "Kirgizisztán", "KH": "Kambodzsa",
     "KI": "Kiribati", "KM": "Comore-szigetek", "KN": "Saint Kitts és Nevis",
     "KP": "Észak-Korea", "KR": "Dél-Korea", "KW": "Kuvait",
@@ -60,8 +66,8 @@ COUNTRY_NAMES = {
     "LB": "Libanon", "LC": "Saint Lucia", "LI": "Liechtenstein",
     "LK": "Srí Lanka", "LR": "Libéria", "LS": "Lesotho",
     "LT": "Litvánia", "LU": "Luxemburg", "LV": "Lettország",
-    "LY": "Líbia", "MA": "Marokkó", "MC": "Monaco", "MD": "Moldova",
-    "ME": "Montenegró", "MF": "Saint-Martin", "MG": "Madagaszkár",
+    "LY": "Líbia", "MA": "Marokkó", "MD": "Moldova",
+    "ME": "Montenegró", "MG": "Madagaszkár",
     "MH": "Marshall-szigetek", "MK": "Észak-Macedónia", "ML": "Mali",
     "MM": "Mianmar", "MN": "Mongólia", "MO": "Makaó",
     "MP": "Északi-Mariana-szigetek", "MQ": "Martinique",
@@ -75,9 +81,9 @@ COUNTRY_NAMES = {
     "PE": "Peru", "PF": "Francia Polinézia", "PG": "Pápua Új-Guinea",
     "PH": "Fülöp-szigetek", "PK": "Pakisztán", "PL": "Lengyelország",
     "PM": "Saint-Pierre és Miquelon", "PN": "Pitcairn-szigetek",
-    "PR": "Puerto Rico", "PS": "Palesztina", "PT": "Portugália",
+    "PS": "Palesztina", "PT": "Portugália",
     "PW": "Palau", "PY": "Paraguay", "QA": "Katar", "RE": "Réunion",
-    "RO": "Románia", "RS": "Szerbia", "RU": "Oroszország",
+    "RO": "Románia", "RU": "Oroszország",
     "RW": "Ruanda", "SA": "Szaúd-Arábia", "SB": "Salamon-szigetek",
     "SC": "Seychelle-szigetek", "SD": "Szudán", "SE": "Svédország",
     "SG": "Szingapúr", "SH": "Szent Ilona", "SI": "Szlovénia",
@@ -91,7 +97,7 @@ COUNTRY_NAMES = {
     "TL": "Kelet-Timor", "TM": "Türkmenisztán", "TN": "Tunézia",
     "TO": "Tonga", "TR": "Törökország", "TT": "Trinidad és Tobago",
     "TV": "Tuvalu", "TW": "Tajvan", "TZ": "Tanzánia",
-    "UA": "Ukrajna", "UG": "Uganda", "UK": "Egyesült Királyság",
+    "UA": "Ukrajna", "UG": "Uganda", "GB": "Egyesült Királyság",
     "US": "Egyesült Államok", "UY": "Uruguay", "UZ": "Üzbegisztán",
     "VA": "Vatikán", "VC": "Saint Vincent és a Grenadine-szigetek",
     "VE": "Venezuela", "VG": "Brit Virgin-szigetek",
@@ -99,25 +105,49 @@ COUNTRY_NAMES = {
     "WF": "Wallis és Futuna", "WS": "Szamoa", "YE": "Jemen",
     "YT": "Mayotte", "ZA": "Dél-afrikai Köztársaság", "ZM": "Zambia",
     "ZW": "Zimbabwe", "HU": "Magyarország",
+    "AI": "Anguilla", "AQ": "Antarktisz", "BL": "Saint-Barthélemy",
+    "BV": "Bouvet-sziget", "CX": "Karácsony-sziget", "EH": "Nyugat-Szahara",
+    "GS": "Déli-Georgia és Déli-Sandwich-szigetek", "HM": "Heard-sziget és McDonald-szigetek",
+    "TF": "Francia Déli Területek", "UM": "Amerikai Csendes-óceáni-szigetek",
+    "XC": "Ceuta", "XK": "Koszovó", "XL": "Melilla", "XS": "Szerbia",
 }
 
 # Kontinens besorolas - minden nyers partner pontosan egy kontinenshez tartozik
 CONTINENT_MEMBERS = {
-    "Európa": ["AD","AL","AT","AX","BA","BE","BG","BY","CH","CY","CZ","DE","DK","EE","EL","ES","FI","FO","FR","GG","GI","HR","IE","IM","IS","IT","JE","LI","LT","LU","LV","MC","MD","ME","MK","MT","NL","NO","PL","PT","RO","RS","RU","SE","SI","SJ","SK","SM","UA","UK","VA"],
+    "Európa": ["AD","AL","AT","BA","BE","BG","BY","CH","CY","CZ","DE","DK","EE","ES","FI","FO","FR","GB","GI","GR","HR","IE","IS","IT","LI","LT","LU","LV","MD","ME","MK","MT","NL","NO","PL","PT","RO","RU","SE","SI","SJ","SK","SM","UA","VA","XK","XS"],
     "Ázsia": ["AE","AF","AM","AZ","BH","BD","BN","BT","CN","GE","HK","ID","IL","IN","IO","IQ","IR","JO","JP","KG","KH","KP","KR","KW","KZ","LA","LB","LK","MM","MN","MO","MV","MY","NP","OM","PH","PK","PS","QA","SA","SG","SY","TH","TJ","TL","TM","TR","TW","UZ","VN","YE"],
-    "Afrika": ["AO","BF","BI","BJ","BW","CD","CF","CG","CI","CM","CV","DJ","DZ","EG","ER","ET","GA","GH","GM","GN","GQ","GW","KE","KM","LR","LS","LY","MA","MG","ML","MR","MU","MW","MZ","NA","NE","NG","RE","RW","SC","SD","SH","SL","SN","SO","SS","ST","SZ","TD","TG","TN","TZ","UG","YT","ZA","ZM","ZW"],
-    "Észak-Amerika": ["AG","AS","AW","BB","BM","BQ","BS","BZ","CA","CR","CU","CW","DM","DO","GD","GL","GT","HN","HT","JM","KN","KY","LC","MF","MQ","MS","MX","NI","PA","PM","PR","SV","SX","TC","TT","US","VC","VG","VI"],
+    "Afrika": ["AO","BF","BI","BJ","BW","CD","CF","CG","CI","CM","CV","DJ","DZ","EG","EH","ER","ET","GA","GH","GM","GN","GQ","GW","KE","KM","LR","LS","LY","MA","MG","ML","MR","MU","MW","MZ","NA","NE","NG","RE","RW","SC","SD","SH","SL","SN","SO","SS","ST","SZ","TD","TG","TN","TZ","UG","XC","XL","YT","ZA","ZM","ZW"],
+    "Észak-Amerika": ["AG","AI","AN","AS","AW","BB","BL","BM","BQ","BS","BZ","CA","CR","CU","CW","DM","DO","GD","GL","GT","HN","HT","JM","KN","KY","LC","MQ","MS","MX","NI","PA","PM","SV","SX","TC","TT","US","VC","VG","VI"],
     "Dél-Amerika": ["AR","BO","BR","CL","CO","EC","FK","GY","PE","PY","SR","UY","VE"],
-    "Óceánia": ["AU","CC","CK","FJ","FM","GU","KI","MH","MP","NC","NF","NR","NU","NZ","PF","PG","PN","PW","SB","TK","TO","TV","VU","WF","WS"],
+    "Óceánia": ["AQ","AU","BV","CC","CK","CX","FJ","FM","GS","GU","HM","KI","MH","MP","NC","NF","NR","NU","NZ","PF","PG","PN","PW","SB","TF","TK","TO","TV","UM","VU","WF","WS"],
 }
 
-EU_MEMBERS_HU_NELKUL = ["AT","BE","BG","HR","CY","CZ","DK","EE","FI","FR","DE","EL","IE","IT","LV","LT","LU","MT","NL","PL","PT","RO","SK","SI","ES","SE"]
+EU_MEMBERS_HU_NELKUL = ["AT","BE","BG","HR","CY","CZ","DK","EE","FI","FR","DE","GR","IE","IT","LV","LT","LU","MT","NL","PL","PT","RO","SK","SI","ES","SE"]
 V4_HU_NELKUL = ["CZ","SK","PL"]
-SZOMSZEDOK = ["AT","SK","UA","RO","RS","HR","SI"]
+SZOMSZEDOK = ["AT","SK","UA","RO","XS","HR","SI"]
+
+# Kulonleges partnerkodok (GEONOM Miscellaneous) - a WORLD TOTAL reszei, de nem orszagok.
+# QP = nyilt tenger, QQ/QR/QS = keszletek (hajo / repulogep), QU/QV/QW = meg nem nevezett,
+# QX/QY/QZ = kereskedelmi / katonai okbol meg nem nevezett. A QP / QQ / QU / QX kodok
+# a COMEXT terjesztesben az extra-EU zonaba tartoznak.
+SPECIAL_PARTNER_CODES = ["QP","QQ","QR","QS","QU","QV","QW","QX","QY","QZ"]
+SPECIAL_PARTNER_NAMES = {
+    "QP": "Nyílt tenger", "QQ": "Készletek (hajó / repülőgép)",
+    "QR": "Készletek, EU-n belül", "QS": "Készletek, EU-n kívül",
+    "QU": "Meg nem nevezett ország", "QV": "Meg nem nevezett ország, EU-n belül",
+    "QW": "Meg nem nevezett ország, EU-n kívül",
+    "QX": "Meg nem nevezett (kereskedelmi / katonai ok)",
+    "QY": "Meg nem nevezett (kereskedelmi / katonai ok), EU-n belül",
+    "QZ": "Meg nem nevezett (kereskedelmi / katonai ok), EU-n kívül",
+}
+
+# Minden, amit a COMEXT-bol le kell kerni: orszagok + kulonleges kodok.
+FETCH_PARTNER_CODES = list(PARTNER_CODES) + list(SPECIAL_PARTNER_CODES)
 
 AGGREGATES = {
-    "Világ összesen": list(PARTNER_CODES),
+    "Világ összesen": list(PARTNER_CODES) + list(SPECIAL_PARTNER_CODES),
     "Európai Unió": list(EU_MEMBERS_HU_NELKUL),
+    "EU-n kívüli országok": [c for c in FETCH_PARTNER_CODES if c not in EU_MEMBERS_HU_NELKUL],
     "V4": list(V4_HU_NELKUL),
     "Szomszédos országok": list(SZOMSZEDOK),
     "Európa": list(CONTINENT_MEMBERS["Európa"]),
@@ -126,10 +156,12 @@ AGGREGATES = {
     "Észak-Amerika": list(CONTINENT_MEMBERS["Észak-Amerika"]),
     "Dél-Amerika": list(CONTINENT_MEMBERS["Dél-Amerika"]),
     "Óceánia": list(CONTINENT_MEMBERS["Óceánia"]),
+    "Különleges partnerkódok": list(SPECIAL_PARTNER_CODES),
 }
 
-# HS2 fejezetek - roviditett, vezetoinek olvashato magyar nevek
+# HS2 fejezetek es a COMEXT bizalmas partneradat-osszesito kodja.
 HS2_NAMES = {
+    "00": "Bizalmas partneradatok összesen",
     "01": "Élő állatok", "02": "Hús és húsrészek", "03": "Halak, rákfélék",
     "04": "Tejtermékek, tojás, méz", "05": "Más állati termékek",
     "06": "Élő növények", "07": "Zöldségfélék", "08": "Gyümölcs, diófélék",
@@ -165,7 +197,7 @@ HS2_NAMES = {
     "70": "Üveg", "71": "Gyöngy, drágakő, nemesfém",
     "72": "Vas és acél", "73": "Vas-, acéláruk",
     "74": "Réz", "75": "Nikkel", "76": "Alumínium",
-    "77": "Nem használt kategória", "78": "Ólom", "79": "Cink", "80": "Ón",
+    "78": "Ólom", "79": "Cink", "80": "Ón",
     "81": "Más nem nemesfém", "82": "Szerszámok, késművesáruk",
     "83": "Különféle fémáruk", "84": "Gépek, mechanikus berendezések",
     "85": "Elektromos gépek, felszerelések", "86": "Vasúti járművek",
@@ -174,9 +206,9 @@ HS2_NAMES = {
     "91": "Órák", "92": "Hangszerek", "93": "Fegyverek, lőszerek",
     "94": "Bútorok, matracok", "95": "Játékok, sporteszközök",
     "96": "Különféle feldolgozott áruk",
-    "97": "Művészeti tárgyak, régiségek",
+    "97": "Művészeti tárgyak, régiségek", "99": "Egyéb termékek",
     "TOTAL": "Összes termék",
 }
 
-PRODUCT_CODES = ["TOTAL"] + [f"{i:02d}" for i in range(1, 98)]
-HS2_CODES = [f"{i:02d}" for i in range(1, 98)]
+HS2_CODES = [f"{i:02d}" for i in range(1, 100) if i not in (77, 98)]
+PRODUCT_CODES = ["TOTAL", "00"] + HS2_CODES

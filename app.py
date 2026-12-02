@@ -14,9 +14,12 @@ import streamlit as st
 from plotly.colors import sample_colorscale
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from src.reference import AGGREGATES, COUNTRY_NAMES, HS2_NAMES  # noqa: E402
+from src.reference import AGGREGATES, COUNTRY_NAMES, HS2_NAMES, SPECIAL_PARTNER_NAMES  # noqa: E402
 
 DATA_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "hungary_comext_monthly.parquet")
+
+# Megjelenitesi nevek: orszagok + kulonleges partnerkodok (a legordulo listaban csak orszagok szerepelnek).
+MEGJELENITESI_NEVEK = {**COUNTRY_NAMES, **SPECIAL_PARTNER_NAMES}
 
 # Viridis paletta - 10 lepcsos mintavetelezett viridis (matplotlib)
 # A legnagyobb szegmens kapja a legsoetebb arnyalatot, majd vilagosodik.
@@ -609,7 +612,7 @@ elif oldal == "Termékbontás":
         st.stop()
 
     df_term = df_idoszak[df_idoszak["product"].isin(termek_hal)].copy()
-    df_term["csoport"] = df_term["partner"].map(COUNTRY_NAMES).fillna(df_term["partner"])
+    df_term["csoport"] = df_term["partner"].map(MEGJELENITESI_NEVEK).fillna(df_term["partner"])
     kpi = kpi_ertekek(df_term)
 
     c1, c2, c3 = st.columns(3, gap="large")
@@ -716,7 +719,7 @@ else:
 
     sorok = []
     for _, r in piv.iterrows():
-        alap = {"Időszak": idoszak_cimke(r["idoszak"], bontas), "_idoszak_kod": r["idoszak"], "Ország": COUNTRY_NAMES.get(r["partner"], r["partner"]), "Termékkategória": HS2_NAMES.get(r["product"], r["product"])}
+        alap = {"Időszak": idoszak_cimke(r["idoszak"], bontas), "_idoszak_kod": r["idoszak"], "Ország": MEGJELENITESI_NEVEK.get(r["partner"], r["partner"]), "Termékkategória": HS2_NAMES.get(r["product"], r["product"])}
         if q_forgalom == "Kivitel":
             sorok.append({**alap, "Forgalom": "Kivitel", "Érték": r[2]})
         elif q_forgalom == "Behozatal":

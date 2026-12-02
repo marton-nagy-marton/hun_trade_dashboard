@@ -13,7 +13,7 @@ import requests
 
 BASE = "https://ec.europa.eu/eurostat/api/comext/dissemination/statistics/1.0/data/DS-045409"
 
-# COMEXT partnerkodok: EL = Gorogorszag, UK = Egyesult Kiralysag
+# COMEXT partnerkodok:
 # HU-t nem kerjuk partnerkent (HU-HU ertelmetlen).
 
 

@@ -1,4 +1,4 @@
-"""Egyszeri teljes letoltés: HU havi kivitel/behozatal, minden nyers orszag, HS2+TOTAL.
+"""Egyszeri teljes letoltés: HU havi kivitel/behozatal, nyers partnerkodok, HS2+00+TOTAL.
 2010-01-tol a legfrissebb honapig. Kimenet: egyetlen Parquet fajl.
 Darabolas: partnerenkent x 24 honapos ablakonkent. Checkpoint-tel ujraindithato.
 """
@@ -15,7 +15,7 @@ from tqdm import tqdm
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.comext import fetch_comext, get_latest_month  # noqa: E402
-from src.reference import PARTNER_CODES, PRODUCT_CODES  # noqa: E402
+from src.reference import FETCH_PARTNER_CODES, PRODUCT_CODES  # noqa: E402
 
 
 def month_range(start: str, end: str):
@@ -84,7 +84,7 @@ def main():
         raise SystemExit("Nem sikerult meghatarozni a legfrissebb honapot.")
     print(f"Idoszak: {args.start} .. {end}")
     months = month_range(args.start, end)
-    partners = args.partners.split(",") if args.partners else PARTNER_CODES
+    partners = args.partners.split(",") if args.partners else FETCH_PARTNER_CODES
 
     checkpoint_path = args.out + ".checkpoint.json"
     done = set()

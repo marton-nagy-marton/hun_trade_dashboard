@@ -1,14 +1,15 @@
 # Magyar külkereskedelem — COMEXT dashboard
 
 Forrás: Eurostat COMEXT, `DS-045409` — EU külkereskedelem 1988 óta HS2-4-6 és CN8 szerint.
-Riporter: `HU` (Magyarország). Csak nyers országok, aggregátumok nélkül.
-Termékek: `TOTAL` + HS2 fejezetek (01–97). Időszak: 2010-01-tól a legfrissebb hónapig.
+Riporter: `HU` (Magyarország). Nyers ország- és speciális partnerkódok, összesítő aggregátumok nélkül.
+Termékek: `TOTAL`, `00` (bizalmas partneradat-összesítés) és HS2 fejezetek
+(01–76, 78–97, 99). Időszak: 2010-01-tól a legfrissebb hónapig.
 
 ## Miért HS2?
 
 A CN8-szintű teljes letöltés (kb. 10 000 termék × ~190 partner × 2 forgalom × ~190 hónap)
 több százmillió sor lenne, nem tárolható GitHubon és nem lekérdezhető gyorsan.
-A HS2-szint (98 termékkód) ugyanazt a vezetői logikát adja, kb. 6–7 millió sorral,
+A HS2- és `00`-szint (98 termékkód) ugyanazt a vezetői logikát adja, kb. 6–7 millió sorral,
 egyetlen tömörített Parquet fájlban (~50–90 MB).
 
 Ha később CN8-ra van szükség, a `scripts/fetch_full.py` `--product-level` paramétere

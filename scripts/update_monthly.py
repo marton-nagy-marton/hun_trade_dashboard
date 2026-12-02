@@ -12,7 +12,7 @@ import requests
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.comext import fetch_comext, get_latest_month  # noqa: E402
-from src.reference import PARTNER_CODES, PRODUCT_CODES  # noqa: E402
+from src.reference import FETCH_PARTNER_CODES, PRODUCT_CODES  # noqa: E402
 from scripts.fetch_full import fetch_one, month_range  # noqa: E402
 
 
@@ -42,7 +42,7 @@ def main():
 
     months = month_range(start, end)
     all_new = []
-    for p in PARTNER_CODES:
+    for p in FETCH_PARTNER_CODES:
         rows = fetch_one((p, months, requests.Session()))
         all_new.extend(rows)
         print(f"{p}: {len(rows)} sor")
