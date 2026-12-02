@@ -117,8 +117,8 @@ SZOMSZEDOK = ["AT","SK","UA","RO","RS","HR","SI"]
 
 AGGREGATES = {
     "Világ összesen": list(PARTNER_CODES),
-    "Európai Unió (HU nélkül)": list(EU_MEMBERS_HU_NELKUL),
-    "V4 (HU nélkül)": list(V4_HU_NELKUL),
+    "Európai Unió": list(EU_MEMBERS_HU_NELKUL),
+    "V4": list(V4_HU_NELKUL),
     "Szomszédos országok": list(SZOMSZEDOK),
     "Európa": list(CONTINENT_MEMBERS["Európa"]),
     "Ázsia": list(CONTINENT_MEMBERS["Ázsia"]),

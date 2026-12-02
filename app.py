@@ -193,20 +193,40 @@ with st.sidebar:
         "Oldal",
         ["Földrajzi bontás", "Termékbontás", "Lekérdezés"],
         label_visibility="collapsed",
+        help="Váltás az országok szerinti áttekintés, a termékkategóriák szerinti áttekintés és az egyéni lekérdezés között.",
     )
     st.markdown("---")
-    st.markdown("### Globális beállítások")
+    st.markdown("### Beállítások")
     st.markdown("Időszak")
     alap_kezdo_idx = max(0, len(honapok) - 36) if len(honapok) >= 2 else 0
-    kezdo = st.selectbox("Kezdő hónap", honapok, index=alap_kezdo_idx)
+    kezdo = st.selectbox(
+        "Kezdő hónap",
+        honapok,
+        index=alap_kezdo_idx,
+        help="A vizsgált időszak első hónapja; ez a hónap is beleszámít.",
+    )
     zaró_idx = honapok.index(kezdo)
     zaro_lehet = honapok[zaró_idx:]
-    zaro = st.selectbox("Záró hónap", zaro_lehet, index=len(zaro_lehet) - 1)
-    bontas = st.radio("Időbeli bontás", ["Havi", "Negyedéves", "Éves"])
-    megjelenites = st.radio("Megjelenítés", ["Euró (€)", "Adott időszaki összeg arányában (%)"])
+    zaro = st.selectbox(
+        "Záró hónap",
+        zaro_lehet,
+        index=len(zaro_lehet) - 1,
+        help="A vizsgált időszak utolsó hónapja; ez a hónap is beleszámít.",
+    )
+    bontas = st.radio(
+        "Időbeli bontás",
+        ["Havi", "Negyedéves", "Éves"],
+        index=1,
+        help="A kiválasztott hónapok havi, negyedéves vagy éves csoportosítása.",
+    )
+    megjelenites = st.radio(
+        "Megjelenítés",
+        ["Euró (€)", "Adott időszaki összeg arányában (%)"],
+        help="A diagramokon és a kivitel/behozatal KPI-kon euróértéket vagy a teljes magyar kivitel/behozatal arányát mutatja. A kereskedelmi egyenleg és a Lekérdezés táblázata mindig euróban marad.",
+    )
     szazalekos = megjelenites == "Adott időszaki összeg arányában (%)"
     st.markdown("---")
-    st.markdown(f"Elérhető időszak: {honapok[0]} – {honapok[-1]}")
+    st.caption(f"Elérhető időtartam: {honapok[0]} - {honapok[-1]}")
 
 # Szurt idoszak honapjai
 valasztott_honapok = [h for h in honapok if kezdo <= h <= zaro]
@@ -352,7 +372,6 @@ def halmozott_diagram(agg, cim, szin_terkep, szazalekos, vilag_osszes_dict, x_ci
                 marker_color=szin_terkep.get(cs, "#6A8DAD"),
                 text=szazalekok,
                 textposition="inside",
-                constraintext="inside",
                 textfont=dict(color=szoveg_szin(szin_terkep.get(cs, "#6A8DAD")), size=11, family=BETUTIPUS),
                 hovertemplate=(
                     f"Csoport: {cs}<br>Időszak: %{{y}}<br>"
@@ -457,7 +476,7 @@ def top_n_atcsoportositas(agg, n):
 # ---------- FOLDRAJZI OLDAL ----------
 if oldal == "Földrajzi bontás":
     st.markdown('<div class="szakasz-cim">Földrajzi bontás</div>', unsafe_allow_html=True)
-    st.markdown('<div class="leiras">Válassza ki, mely országokkal vagy országcsoportokkal számoljon az áttekintés. Az aggregátumok a nyers országadatokból számítódnak, átfedés esetén a rendszer az uniót veszi.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="leiras">Válassza ki, mely országokkal vagy országcsoportokkal számoljon az áttekintés.</div>', unsafe_allow_html=True)
 
     aggregatum_nevek = list(AGGREGATES.keys())
     orszag_nevek = sorted([COUNTRY_NAMES[c] for c in COUNTRY_NAMES if c != "HU"], key=lambda x: x)
@@ -466,9 +485,19 @@ if oldal == "Földrajzi bontás":
 
     col_sz1, col_sz2 = st.columns([3, 1])
     with col_sz1:
-        kivalasztott = st.multiselect("Országok és országcsoportok", valaszthato, default=["Világ összesen"])
+        kivalasztott = st.multiselect(
+            "Országok és országcsoportok",
+            valaszthato,
+            default=["Világ összesen"],
+            help="Válasszon egy vagy több országot vagy országcsoportot a diagramokhoz. Átfedő csoportok esetén az országok csak egyszer szerepelnek.",
+        )
     with col_sz2:
-        n_kategoria = st.selectbox("Megjelenített kategóriák száma", [3, 4, 5, 6, 7, 8, 10], index=2)
+        n_kategoria = st.selectbox(
+            "Megjelenített kategóriák száma",
+            [3, 4, 5, 6, 7, 8, 10],
+            index=2,
+            help="A legnagyobb termékkategóriák száma. A többi kategória „Egyéb” néven összevonva jelenik meg.",
+        )
 
     # Unio kepzese
     partner_hal = set()
@@ -502,7 +531,7 @@ if oldal == "Földrajzi bontás":
     with c3:
         if szazalekos:
             # Egyenleg %-ban: nem ertelmezheto egyetlen nevezovel, ezert euroban mutatjuk a valtozast
-            kpi_kartya("Kereskedelmi egyenleg", kpi["egyenleg"], f"Változás: {fmt_eur(kpi['egyenleg_valtozas'])}", 0 if kpi["egyenleg_valtozas"] == 0 else (1 if kpi["egyenleg_valtozas"] > 0 else -1), idoszak_cimke(legfrissebb_idoszak, bontas), False, None)
+            kpi_kartya("Kereskedelmi egyenleg", kpi["egyenleg"], f"Változás: {fmt_eur(kpi['egyenleg_valtozas'])} az előző év azonos időszakához képest", 0 if kpi["egyenleg_valtozas"] == 0 else (1 if kpi["egyenleg_valtozas"] > 0 else -1), idoszak_cimke(legfrissebb_idoszak, bontas), False, None)
         else:
             kpi_kartya("Kereskedelmi egyenleg", kpi["egyenleg"], f"Változás: {fmt_eur(kpi['egyenleg_valtozas'])} az előző év azonos időszakához képest", 0 if kpi["egyenleg_valtozas"] == 0 else (1 if kpi["egyenleg_valtozas"] > 0 else -1), idoszak_cimke(legfrissebb_idoszak, bontas), False, None)
 
@@ -557,9 +586,19 @@ elif oldal == "Termékbontás":
     termek_kod_nev = {v: k for k, v in HS2_NAMES.items()}
     col_sz1, col_sz2 = st.columns([3, 1])
     with col_sz1:
-        kivalasztott_termek = st.multiselect("Termékkategóriák", ["Összes termék"] + termek_nevek, default=["Összes termék"])
+        kivalasztott_termek = st.multiselect(
+            "Termékkategóriák",
+            ["Összes termék"] + termek_nevek,
+            default=["Összes termék"],
+            help="Válasszon egy vagy több kategóriát az országok szerinti diagramokhoz. Az „Összes termék” minden kategóriát kijelöl.",
+        )
     with col_sz2:
-        n_orszag = st.selectbox("Megjelenített országok száma", [3, 4, 5, 6, 7, 8, 10], index=2)
+        n_orszag = st.selectbox(
+            "Megjelenített országok száma",
+            [3, 4, 5, 6, 7, 8, 10],
+            index=2,
+            help="A legnagyobb országok száma. A többi ország „Egyéb” néven összevonva jelenik meg.",
+        )
 
     if "Összes termék" in kivalasztott_termek:
         termek_hal = set([c for c in HS2_NAMES if c != "TOTAL"])
@@ -635,11 +674,25 @@ else:
 
     col1, col2, col3 = st.columns(3)
     with col1:
-        q_orszag = st.multiselect("Országok és országcsoportok", valaszthato_o, default=["Németország", "Ausztria"])
+        q_orszag = st.multiselect(
+            "Országok és országcsoportok",
+            valaszthato_o,
+            default=["Németország", "Ausztria"],
+            help="Válasszon egy vagy több országot vagy országcsoportot a lekérdezéshez. Átfedő csoportok esetén az országok csak egyszer szerepelnek.",
+        )
     with col2:
-        q_termek = st.multiselect("Termékkategóriák", termek_nevek, default=["Járművek", "Elektromos gépek, felszerelések"])
+        q_termek = st.multiselect(
+            "Termékkategóriák",
+            termek_nevek,
+            default=["Járművek", "Elektromos gépek, felszerelések"],
+            help="Válasszon egy vagy több termékkategóriát; a táblázat csak ezek adatait tartalmazza.",
+        )
     with col3:
-        q_forgalom = st.selectbox("Mutatott forgalom", ["Kivitel", "Behozatal", "Egyenleg", "Kivitel és behozatal"])
+        q_forgalom = st.selectbox(
+            "Mutatott forgalom",
+            ["Kivitel", "Behozatal", "Egyenleg", "Kivitel és behozatal"],
+            help="Válassza ki, mely forgalmi értékek jelenjenek meg. Az egyenleg a kivitel és a behozatal különbsége.",
+        )
 
     partner_hal = set()
     for val in q_orszag:
@@ -687,13 +740,19 @@ else:
     st.dataframe(tablazat, width='content', height=520)
     letoltheto = tablazat
 
-    if len(letoltheto) > 50000:
+    if len(letoltheto) > 1000000:
         st.warning("A táblázat túl nagy a letöltéshez. Szűkítse a kiválasztást.")
     else:
         buf = io.BytesIO()
         with pd.ExcelWriter(buf, engine="openpyxl") as writer:
             letoltheto.to_excel(writer, index=False, sheet_name="Adatok")
-        st.download_button("Letöltés Excel fájlként", data=buf.getvalue(), file_name="magyar_kulkereskedelem_lekerdezes.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        st.download_button(
+            "Letöltés Excel fájlként",
+            data=buf.getvalue(),
+            file_name="magyar_kulkereskedelem_lekerdezes.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            help="A fenti szűréseknek megfelelő részletes táblázat letöltése Excel-fájlként. Az értékek euróban szerepelnek.",
+        )
 
 st.markdown("---")
 st.markdown("Forrás: Eurostat COMEXT (DS-045409). Az aggregátumok a nyers országadatokból számítódnak.")
