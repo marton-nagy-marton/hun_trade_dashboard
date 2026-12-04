@@ -2,10 +2,24 @@ import unittest
 
 import pandas as pd
 
-from src.analysis import exclude_special_partners, selectable_aggregate_names
+from src.analysis import (
+    exclude_special_partners,
+    rank_color_map,
+    period_distribution,
+    period_group_totals,
+    selectable_aggregate_names,
+)
+from src.product_taxonomy import (
+    TAXONOMY_LEVELS,
+    map_product_categories,
+    product_categories,
+    product_category_names,
+    product_codes_for_categories,
+)
 from src.reference import (
     AGGREGATES,
     FETCH_PARTNER_CODES,
+    HS2_NAMES,
     SPECIAL_PARTNER_CODES,
 )
 
@@ -37,6 +51,62 @@ class AnalysisInputTests(unittest.TestCase):
             set(SPECIAL_PARTNER_CODES).issubset(
                 AGGREGATES["Különleges partnerkódok"]
             )
+        )
+
+    def test_latest_period_rankings_exclude_other_periods_and_calculate_shares(self):
+        data = pd.DataFrame(
+            [
+                ("2024", 2, "A", 500.0),
+                ("2025", 2, "A", 60.0),
+                ("2025", 2, "B", 30.0),
+                ("2025", 2, "C", 10.0),
+                ("2025", 1, "A", 80.0),
+            ],
+            columns=["idoszak", "flow", "partner", "value_eur"],
+        )
+        data["product"] = "01"
+        data.loc[len(data)] = ["2025", 2, "A", 999.0, "TOTAL"]
+
+        self.assertEqual(
+            period_group_totals(data, "2025", 2, "partner").to_dict(),
+            {"A": 60.0, "B": 30.0, "C": 10.0},
+        )
+        self.assertEqual(
+            period_distribution(data, "2025", 2, "partner", 2),
+            [("A", 60.0, 60.0), ("B", 30.0, 30.0), ("Egyéb", 10.0, 10.0)],
+        )
+
+    def test_chart_colors_follow_ranked_viridis_palette_and_keep_other_grey(self):
+        self.assertEqual(
+            rank_color_map(
+                ["first", "second", "Egyéb"],
+                ["purple", "blue", "teal"],
+            ),
+            {"first": "purple", "second": "blue", "Egyéb": "#9E9E9E"},
+        )
+
+    def test_taxonomy_levels_cover_all_detailed_hs2_codes(self):
+        detailed_codes = set(HS2_NAMES) - {"TOTAL"}
+        self.assertEqual(len(product_categories("Felső szint")), 13)
+        self.assertEqual(len(product_categories("Középszint")), 28)
+        self.assertEqual(
+            product_categories("Részletes (HS2)")[:2],
+            [HS2_NAMES["01"], HS2_NAMES["02"]],
+        )
+        for level in TAXONOMY_LEVELS:
+            names = product_category_names(level)
+            self.assertEqual(set(names), detailed_codes)
+            self.assertEqual(
+                product_codes_for_categories(level, product_categories(level)),
+                detailed_codes,
+            )
+
+        rows = pd.DataFrame({"product": ["01", "02", "87"]})
+        mapped = map_product_categories(rows, "Felső szint")
+        self.assertEqual(
+            mapped["termekkategoria"].tolist(),
+            ["Állati és növényi termékek"] * 2
+            + ["Gépek, közlekedési eszközök és műszerek"],
         )
 
 

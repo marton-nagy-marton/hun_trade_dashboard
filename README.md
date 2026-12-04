@@ -108,10 +108,14 @@ kapcsolj Git LFS-re (`git lfs track "*.parquet"`).
 
 ## Diagramok
 
-Az első, Áttekintés oldal a teljes külkereskedelmi forgalmat mutatja, és csak az időszak- valamint időbeli bontási beállításokat követi. A földrajzi és termékoldal szűrői, valamint a globális euró/százalék nézet nem módosítják.
+Az első, Áttekintés oldal a teljes külkereskedelmi forgalmat mutatja, és nem követi a földrajzi vagy termékoldal szűrőit. A helyzetkép fixen a 10 legnagyobb partnert és az 5 legnagyobb termékkategóriát mutatja; a globális kategóriaszám-beállítás ezeket nem módosítja. A KPI-listák a legutóbbi kiválasztott hónap, negyedév vagy év értékeit mutatják, nem a teljes kiválasztott tartomány összegét.
 Az intra-/extra-EU besorolás a `src/reference.py` jelenlegi `Európai Unió` és `EU-n kívüli országok` aggregátumait használja, nem a történeti tagságot.
 
-Halmozott oszlopdiagramok: viridis paletta, szegmensek nagyság szerint csökkenő sorrendben, az Egyéb kategória mindig a rúd végén, szürkével (#9E9E9E). A Lekérdezés oldal mindig euróban mutatja az értékeket, függetlenül a globális Megjelenítés beállítástól.
+Termékbontási taxonómia: a bal oldali beállítások között kiválasztott felső szint 13, a középszint 28 kézzel kialakított HS-fejezetcsoportot tartalmaz; a részletes szint a meglévő HS2-kódokat használja. A kiválasztott szint közös beállításként érvényesül az oldalakon; a kategóriaszám-beállítás a földrajzi, termékbontási és összehasonlító diagramokra vonatkozik. Az Információ oldal táblázata közvetlenül a kódban definiált háromszintű besorolásból épül fel. A csoportosítás a WCO Harmonizált Rendszer fejezeteire és fejezetcsoportjaira épül: https://www.wcoomd.org/en/topics/nomenclature/instrument-and-tools/hs-nomenclature-2022-edition/hs-nomenclature-2022-edition.aspx. A csoportok nevei és határai a dashboard számára készültek; minden részletes termékkód pontosan egy csoportba tartozik minden szinten.
+
+Az Összehasonlítás oldalon két ország vagy két termékkategória export- és importösszetétele hasonlítható össze. A termékkategória kiválasztásánál ugyanaz a három taxonómiai szint érhető el.
+
+Halmozott oszlopdiagramok: a Viridis-paletta teljes színskálája a megjelenített kategóriák számához igazodik; a szegmensek nagyság szerint csökkenő sorrendben jelennek meg, az Egyéb kategória pedig mindig a rúd végén, szürkével (#9E9E9E). A Lekérdezés oldal az értékeket milliárd euróban (Mrd €), kerekítés nélkül mutatja és exportálja, függetlenül a globális Megjelenítés beállítástól.
 
 ## Helyi első letöltés
 

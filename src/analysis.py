@@ -19,3 +19,45 @@ def selectable_aggregate_names() -> list[str]:
         for name, partner_codes in AGGREGATES.items()
         if not set(partner_codes).issubset(_SPECIAL_PARTNER_CODE_SET)
     ]
+
+
+def period_group_totals(df, period, flow, group_column):
+    """Sum detailed records by group for one selected time period and flow."""
+    selected = df.loc[
+        (df["idoszak"] == period)
+        & (df["flow"] == flow)
+        & (df["product"] != "TOTAL")
+    ]
+    return selected.groupby(group_column)["value_eur"].sum().sort_values(
+        ascending=False,
+        kind="stable",
+    )
+
+
+def period_distribution(df, period, flow, group_column, limit):
+    """Return top groups and an optional remainder with shares of the period total."""
+    totals = period_group_totals(df, period, flow, group_column)
+    positive = totals[totals > 0]
+    denominator = float(positive.sum())
+    top = positive.head(limit)
+    items = [(str(label), float(value)) for label, value in top.items()]
+    remainder = float(positive.iloc[limit:].sum())
+    if remainder > 0:
+        items.append(("Egyéb", remainder))
+    return [
+        (label, value, value / denominator * 100 if denominator else 0.0)
+        for label, value in items
+    ]
+
+
+def rank_color_map(groups, palette, other_label="Egyéb", other_color="#9E9E9E"):
+    """Assign the same palette sequence by displayed rank and keep the remainder grey."""
+    colors = {}
+    rank = 0
+    for group in groups:
+        if group == other_label:
+            colors[group] = other_color
+        else:
+            colors[group] = palette[rank % len(palette)]
+            rank += 1
+    return colors
