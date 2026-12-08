@@ -337,7 +337,7 @@ with st.sidebar:
     )
     n_kategoria = st.selectbox(
         "Megjelenített kategóriák száma",
-        [3, 4, 5, 6, 7, 8, 10, 15],
+        [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
         index=2,
         key="number_categories",
         help="A földrajzi, termékbontási és összehasonlító diagramokon megjelenített legnagyobb kategóriák száma. Az áttekintés rögzítetten 10 országot és 5 termékkategóriát mutat.",
@@ -1410,7 +1410,7 @@ elif oldal == "Összehasonlítás":
         latest_export = latest_export_totals.head(3)
         with column:
             top3_lista(
-                f"Top 3 kategória a(z) {name} felé irányuló hazai exportban",
+                f"Top 3 termékkategória a(z) {name} felé irányuló hazai exportban" if compare_mode == "Országokat" else f"Top 3 célország a(z) {name.lower()} hazai exportjában",
                 list(latest_export.items()),
                 szazalekos,
                 vilag_ertek(legfrissebb_idoszak, 2),
@@ -1429,7 +1429,7 @@ elif oldal == "Összehasonlítás":
         latest_import = latest_import_totals.head(3)
         with column:
             top3_lista(
-                f"Top 3 kategória a(z) {name} felől jövő hazai importban",
+                f"Top 3 termékkategória a(z) {name} felől jövő hazai importban" if compare_mode == "Országokat" else f"Top 3 forrásország a(z) {name.lower()} hazai importjában",
                 list(latest_import.items()),
                 szazalekos,
                 vilag_ertek(legfrissebb_idoszak, 1),
@@ -1441,13 +1441,15 @@ elif oldal == "Összehasonlítás":
     with export_a:
         comparison_breakdown_panel(
             comparison_a_data, 2, group_column, n_kategoria,
-            f"Hazai kivitel összetétele {compare_a} felé", "comparison-export-a",
+            f"Hazai kivitel termékösszetétele {compare_a} felé" if compare_mode == "Országokat" else f"Hazai {compare_a.lower()} kivitelének országösszetétele",
+            "comparison-export-a",
             idoszakok, bontas, szazalekos,
         )
     with export_b:
         comparison_breakdown_panel(
             comparison_b_data, 2, group_column, n_kategoria,
-            f"Hazai kivitel összetétele {compare_b} felé", "comparison-export-b",
+            f"Hazai kivitel termékösszetétele {compare_b} felé" if compare_mode == "Országokat" else f"Hazai {compare_b.lower()} kivitelének országösszetétele",
+            "comparison-export-b",
             idoszakok, bontas, szazalekos,
         )
 
@@ -1456,13 +1458,15 @@ elif oldal == "Összehasonlítás":
     with import_a:
         comparison_breakdown_panel(
             comparison_a_data, 1, group_column, n_kategoria,
-            f"Hazai behozatal összetétele {compare_a} felől", "comparison-import-a",
+            f"Hazai behozatal termékösszetétele {compare_a} felől" if compare_mode == "Országokat" else f"Hazai {compare_a.lower()} behozatalának országösszetétele",
+            "comparison-import-a",
             idoszakok, bontas, szazalekos,
         )
     with import_b:
         comparison_breakdown_panel(
             comparison_b_data, 1, group_column, n_kategoria,
-            f"Hazai behozatal összetétele {compare_b} felől", "comparison-import-b",
+            f"Hazai behozatal termékösszetétele {compare_b} felől" if compare_mode == "Országokat" else f"Hazai {compare_b.lower()} behozatalának országösszetétele",
+            "comparison-import-b",
             idoszakok, bontas, szazalekos,
         )
 
