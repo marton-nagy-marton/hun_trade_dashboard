@@ -268,7 +268,7 @@ with st.sidebar:
             "Termékbontás",
             "Összehasonlítás",
             "Lekérdezés",
-            "Információ",
+            "Termékkategorizálási segédlet",
         ],
         label_visibility="collapsed",
         help="Váltás az áttekintés, a földrajzi és termékbontás, az összehasonlítás, a lekérdezés és a termékkategorizálás információi között.",
@@ -957,7 +957,7 @@ if oldal == "Áttekintés":
     k1, k2, k3 = st.columns(3, gap="large")
     with k1:
         kpi_kartya(
-            "Kivitel",
+            "Hazai kivitel",
             overview_kpi["kivitel"],
             f"{fmt_delta_szazalek(overview_kpi['kivitel_delta'])} az előző év azonos időszakához képest",
             overview_kpi["kivitel_delta"],
@@ -966,7 +966,7 @@ if oldal == "Áttekintés":
         )
     with k2:
         kpi_kartya(
-            "Behozatal",
+            "Hazai behozatal",
             overview_kpi["behozatal"],
             f"{fmt_delta_szazalek(overview_kpi['behozatal_delta'])} az előző év azonos időszakához képest",
             overview_kpi["behozatal_delta"],
@@ -975,7 +975,7 @@ if oldal == "Áttekintés":
         )
     with k3:
         kpi_kartya(
-            "Kereskedelmi egyenleg",
+            "Hazai kereskedelmi egyenleg",
             overview_kpi["egyenleg"],
             f"Változás: {fmt_eur(overview_kpi['egyenleg_valtozas'])} az előző év azonos időszakához képest",
             0 if overview_kpi["egyenleg_valtozas"] == 0 else (1 if overview_kpi["egyenleg_valtozas"] > 0 else -1),
@@ -987,31 +987,31 @@ if oldal == "Áttekintés":
     st.markdown('<div class="szakasz-cim">Helyzetkép</div>', unsafe_allow_html=True)
     st.markdown(
         f'<div class="leiras">A legutóbbi időszak ({html.escape(idoszak_cimke(legfrissebb_idoszak, bontas))}) '
-        'legnagyobb export- és importpartnerei, valamint termékkategóriái.</div>',
+        'legnagyobb hazai export- és importpartnerei, valamint termékkategóriái.</div>',
         unsafe_allow_html=True,
     )
     export_partner_col, import_partner_col = st.columns(2, gap="large")
     with export_partner_col:
         overview_ranked_bar_panel(
             overview_data, legfrissebb_idoszak, 2, "partner", 10,
-            "Legnagyobb 10 exportpartner", "overview-export-partners",
+            "Magyarország legnagyobb 10 exportpartnere", "overview-export-partners",
         )
     with import_partner_col:
         overview_ranked_bar_panel(
             overview_data, legfrissebb_idoszak, 1, "partner", 10,
-            "Legnagyobb 10 importpartner", "overview-import-partners",
+            "Magyarország legnagyobb 10 importpartnere", "overview-import-partners",
         )
 
     export_product_col, import_product_col = st.columns(2, gap="large")
     with export_product_col:
         overview_ranked_bar_panel(
             overview_data, legfrissebb_idoszak, 2, "product", 5,
-            "Legnagyobb 5 export-termékkategória", "overview-export-products",
+            "Magyarország legnagyobb 5 export-termékkategóriája", "overview-export-products",
         )
     with import_product_col:
         overview_ranked_bar_panel(
             overview_data, legfrissebb_idoszak, 1, "product", 5,
-            "Legnagyobb 5 import-termékkategória", "overview-import-products",
+            "Magyarország legnagyobb 5 import-termékkategóriája", "overview-import-products",
         )
 
     st.markdown('<div class="szakasz-cim">Idősorok</div>', unsafe_allow_html=True)
@@ -1021,7 +1021,7 @@ if oldal == "Áttekintés":
         trade_fig = overview_trade_chart(overview_data, overview_periods, bontas)
         overview_chart_header(
             trade_fig,
-            "Kivitel, behozatal, egyenleg",
+            "Hazai kivitel, behozatal, egyenleg",
             "Oszlopok: kivitel (+), behozatal (−), bal tengely. Vonal: egyenleg, jobb tengely.",
         )
         abra_plotly(trade_fig, key="overview-trade")
@@ -1029,7 +1029,7 @@ if oldal == "Áttekintés":
         balance_fig = overview_balance_chart(overview_data, overview_periods, bontas)
         overview_chart_header(
             balance_fig,
-            "Egyenleg: intra- és extra-EU",
+            "Hazai kereskedelmi egyenleg - EU-n belül és kívül",
             "Vonalak: kivitel mínusz behozatal, EU-n belüli és kívüli országokkal számítva.",
         )
         abra_plotly(balance_fig, key="overview-eu-balance")
@@ -1037,7 +1037,7 @@ if oldal == "Áttekintés":
 # ---------- FOLDRAJZI OLDAL ----------
 elif oldal == "Földrajzi bontás":
     st.markdown('<div class="szakasz-cim">Földrajzi bontás: mit kereskedünk adott partnerekkel?</div>', unsafe_allow_html=True)
-    st.markdown('<div class="leiras">Válassza ki, mely országokkal vagy országcsoportokkal számoljon az áttekintés.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="leiras">Válassza ki, mely országokkal vagy országcsoportokkal kíván számolni. Az oldalon megjelenő adatok a hazai külkereskedelem értékeit mutatják a kiválasztott partnerekkel.</div>', unsafe_allow_html=True)
 
     aggregatum_nevek = selectable_aggregate_names()
     orszag_nevek = sorted([COUNTRY_NAMES[c] for c in COUNTRY_NAMES if c != "HU"], key=lambda x: x)
@@ -1048,11 +1048,11 @@ elif oldal == "Földrajzi bontás":
         "geo_selected_partners", ["Világ összesen"], valaszthato
     )
     kivalasztott = st.multiselect(
-        "Országok és országcsoportok",
+        "Külkereskedelmi partnerek",
         valaszthato,
         default=geo_selection,
         key="geo_selected_partners",
-        help="Válasszon egy vagy több országot vagy országcsoportot a diagramokhoz. Átfedő csoportok esetén az országok csak egyszer szerepelnek.",
+        help="Válasszon egy vagy több országot vagy országcsoportot. Átfedő csoportok esetén az országok csak egyszer szerepelnek.",
     )
 
     # Unio kepzese
@@ -1084,15 +1084,15 @@ elif oldal == "Földrajzi bontás":
     # Egyenleg szazalekos nevezonek a vilag kivitel-behozatal kulonbseget vesszuk
     vilag_egy = vilag_kiv - vilag_beh
     with c1:
-        kpi_kartya("Kivitel", kpi["kivitel"], f"{fmt_delta_szazalek(kpi['kivitel_delta'])} az előző év azonos időszakához képest", kpi["kivitel_delta"], idoszak_cimke(legfrissebb_idoszak, bontas), szazalekos, vilag_kiv)
+        kpi_kartya("Hazai kivitel", kpi["kivitel"], f"{fmt_delta_szazalek(kpi['kivitel_delta'])} az előző év azonos időszakához képest", kpi["kivitel_delta"], idoszak_cimke(legfrissebb_idoszak, bontas), szazalekos, vilag_kiv)
     with c2:
-        kpi_kartya("Behozatal", kpi["behozatal"], f"{fmt_delta_szazalek(kpi['behozatal_delta'])} az előző év azonos időszakához képest", kpi["behozatal_delta"], idoszak_cimke(legfrissebb_idoszak, bontas), szazalekos, vilag_beh)
+        kpi_kartya("Hazai behozatal", kpi["behozatal"], f"{fmt_delta_szazalek(kpi['behozatal_delta'])} az előző év azonos időszakához képest", kpi["behozatal_delta"], idoszak_cimke(legfrissebb_idoszak, bontas), szazalekos, vilag_beh)
     with c3:
         if szazalekos:
             # Egyenleg %-ban: nem ertelmezheto egyetlen nevezovel, ezert euroban mutatjuk a valtozast
-            kpi_kartya("Kereskedelmi egyenleg", kpi["egyenleg"], f"Változás: {fmt_eur(kpi['egyenleg_valtozas'])} az előző év azonos időszakához képest", 0 if kpi["egyenleg_valtozas"] == 0 else (1 if kpi["egyenleg_valtozas"] > 0 else -1), idoszak_cimke(legfrissebb_idoszak, bontas), False, None)
+            kpi_kartya("Hazai kereskedelmi egyenleg", kpi["egyenleg"], f"Változás: {fmt_eur(kpi['egyenleg_valtozas'])} az előző év azonos időszakához képest", 0 if kpi["egyenleg_valtozas"] == 0 else (1 if kpi["egyenleg_valtozas"] > 0 else -1), idoszak_cimke(legfrissebb_idoszak, bontas), False, None)
         else:
-            kpi_kartya("Kereskedelmi egyenleg", kpi["egyenleg"], f"Változás: {fmt_eur(kpi['egyenleg_valtozas'])} az előző év azonos időszakához képest", 0 if kpi["egyenleg_valtozas"] == 0 else (1 if kpi["egyenleg_valtozas"] > 0 else -1), idoszak_cimke(legfrissebb_idoszak, bontas), False, None)
+            kpi_kartya("Hazai kereskedelmi egyenleg", kpi["egyenleg"], f"Változás: {fmt_eur(kpi['egyenleg_valtozas'])} az előző év azonos időszakához képest", 0 if kpi["egyenleg_valtozas"] == 0 else (1 if kpi["egyenleg_valtozas"] > 0 else -1), idoszak_cimke(legfrissebb_idoszak, bontas), False, None)
 
     # Top 3 kategoriak
     top_kiv = period_group_totals(
@@ -1107,7 +1107,7 @@ elif oldal == "Földrajzi bontás":
     d1, d2 = st.columns(2, gap="large")
     with d1:
             top3_lista(
-                "3 legnagyobb exportkategória",
+                "3 legnagyobb hazai exportkategória",
                 list(top_kiv.items()),
                 szazalekos,
                 vilag_kiv_kivalasztott,
@@ -1115,7 +1115,7 @@ elif oldal == "Földrajzi bontás":
             )
     with d2:
             top3_lista(
-                "3 legnagyobb importkategória",
+                "3 legnagyobb hazai importkategória",
                 list(top_beh.items()),
                 szazalekos,
                 vilag_beh_kivalasztott,
@@ -1139,30 +1139,30 @@ elif oldal == "Földrajzi bontás":
         vilag_dict_kiv = {k: vilag_flow[(k, 2)] for k in idoszakok}
         fig_kiv = halmozott_diagram(
             agg_kiv,
-            "Kivitel termékkategóriák szerint",
+            "Hazai kivitel termékkategóriák szerint",
             szazalekos,
             vilag_dict_kiv,
             "A teljes magyar kivitel %-ában" if szazalekos else "Érték (euró)",
             bontas,
         )
-        abra_megjelenit(fig_kiv, "Kivitel termékkategóriák szerint", szazalekos)
+        abra_megjelenit(fig_kiv, "Hazai kivitel termékkategóriák szerint", szazalekos)
     with e2:
         agg_beh = agg_geo[agg_geo["flow"] == 1].copy()
         vilag_dict_beh = {k: vilag_flow[(k, 1)] for k in idoszakok}
         fig_beh = halmozott_diagram(
             agg_beh,
-            "Behozatal termékkategóriák szerint",
+            "Hazai behozatal termékkategóriák szerint",
             szazalekos,
             vilag_dict_beh,
             "A teljes magyar behozatal %-ában" if szazalekos else "Érték (euró)",
             bontas,
         )
-        abra_megjelenit(fig_beh, "Behozatal termékkategóriák szerint", szazalekos)
+        abra_megjelenit(fig_beh, "Hazai behozatal termékkategóriák szerint", szazalekos)
 
 # ---------- TERMEK OLDAL ----------
 elif oldal == "Termékbontás":
     st.markdown('<div class="szakasz-cim">Termékbontás: hol kereskedünk adott termékekkel?</div>', unsafe_allow_html=True)
-    st.markdown('<div class="leiras">Válassza ki a vizsgált termékkategóriákat.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="leiras">Válassza ki a vizsgálni kívánt termékkategóriákat. Az oldal a kiválasztott termékkategóriákra vonatkozóan jeleníti meg a hazai külkereskedelmi adatokat.</div>', unsafe_allow_html=True)
 
     product_options = product_categories(product_level)
     product_level_changed = (
@@ -1205,11 +1205,11 @@ elif oldal == "Termékbontás":
     vilag_kiv = vilag_ertek(legfrissebb_idoszak, 2)
     vilag_beh = vilag_ertek(legfrissebb_idoszak, 1)
     with c1:
-        kpi_kartya("Kivitel", kpi["kivitel"], f"{fmt_delta_szazalek(kpi['kivitel_delta'])} az előző év azonos időszakához képest", kpi["kivitel_delta"], idoszak_cimke(legfrissebb_idoszak, bontas), szazalekos, vilag_kiv)
+        kpi_kartya("Hazai kivitel", kpi["kivitel"], f"{fmt_delta_szazalek(kpi['kivitel_delta'])} az előző év azonos időszakához képest", kpi["kivitel_delta"], idoszak_cimke(legfrissebb_idoszak, bontas), szazalekos, vilag_kiv)
     with c2:
-        kpi_kartya("Behozatal", kpi["behozatal"], f"{fmt_delta_szazalek(kpi['behozatal_delta'])} az előző év azonos időszakához képest", kpi["behozatal_delta"], idoszak_cimke(legfrissebb_idoszak, bontas), szazalekos, vilag_beh)
+        kpi_kartya("Hazai behozatal", kpi["behozatal"], f"{fmt_delta_szazalek(kpi['behozatal_delta'])} az előző év azonos időszakához képest", kpi["behozatal_delta"], idoszak_cimke(legfrissebb_idoszak, bontas), szazalekos, vilag_beh)
     with c3:
-        kpi_kartya("Kereskedelmi egyenleg", kpi["egyenleg"], f"Változás: {fmt_eur(kpi['egyenleg_valtozas'])} az előző év azonos időszakához képest", 0 if kpi["egyenleg_valtozas"] == 0 else (1 if kpi["egyenleg_valtozas"] > 0 else -1), idoszak_cimke(legfrissebb_idoszak, bontas), False, None)
+        kpi_kartya("Hazai kereskedelmi egyenleg", kpi["egyenleg"], f"Változás: {fmt_eur(kpi['egyenleg_valtozas'])} az előző év azonos időszakához képest", 0 if kpi["egyenleg_valtozas"] == 0 else (1 if kpi["egyenleg_valtozas"] > 0 else -1), idoszak_cimke(legfrissebb_idoszak, bontas), False, None)
 
     top_kiv_o = period_group_totals(
         df_term, legfrissebb_idoszak, 2, "csoport"
@@ -1223,7 +1223,7 @@ elif oldal == "Termékbontás":
     d1, d2 = st.columns(2, gap="large")
     with d1:
         top3_lista(
-            "3 legnagyobb export-célország",
+            "3 legnagyobb hazai export-célország",
             list(top_kiv_o.items()),
             szazalekos,
             vilag_kiv_kivalasztott,
@@ -1231,7 +1231,7 @@ elif oldal == "Termékbontás":
         )
     with d2:
         top3_lista(
-            "3 legnagyobb import-forrásország",
+            "3 legnagyobb hazai import-forrásország",
             list(top_beh_o.items()),
             szazalekos,
             vilag_beh_kivalasztott,
@@ -1253,31 +1253,30 @@ elif oldal == "Termékbontás":
         vilag_dict_kiv = {k: vilag_flow[(k, 2)] for k in idoszakok}
         fig_kiv = halmozott_diagram(
             agg_kiv,
-            "Kivitel országok szerint",
+            "Hazai kivitel országok szerint",
             szazalekos,
             vilag_dict_kiv,
             "A teljes magyar kivitel %-ában" if szazalekos else "Érték (euró)",
             bontas,
         )
-        abra_megjelenit(fig_kiv, "Kivitel országok szerint", szazalekos)
+        abra_megjelenit(fig_kiv, "Hazai kivitel országok szerint", szazalekos)
     with e2:
         agg_beh = agg_term[agg_term["flow"] == 1].copy()
         vilag_dict_beh = {k: vilag_flow[(k, 1)] for k in idoszakok}
         fig_beh = halmozott_diagram(
             agg_beh,
-            "Behozatal országok szerint",
+            "Hazai behozatal országok szerint",
             szazalekos,
             vilag_dict_beh,
             "A teljes magyar behozatal %-ában" if szazalekos else "Érték (euró)",
             bontas,
         )
-        abra_megjelenit(fig_beh, "Behozatal országok szerint", szazalekos)
+        abra_megjelenit(fig_beh, "Hazai behozatal országok szerint", szazalekos)
 
 elif oldal == "Összehasonlítás":
     st.markdown('<div class="szakasz-cim">Összehasonlítás</div>', unsafe_allow_html=True)
     st.markdown(
-        '<div class="leiras">Két ország vagy termékkategória export- és importösszetételének összehasonlítása. '
-        'A kártyák a legutóbbi időszakot, a diagramok a teljes kiválasztott időtartományt mutatják.</div>',
+        '<div class="leiras">Két ország vagy termékkategória hazai export- és importösszetételének összehasonlítása.</div>',
         unsafe_allow_html=True,
     )
     comparison_modes = ["Országokat", "Termékkategóriákat"]
@@ -1411,7 +1410,7 @@ elif oldal == "Összehasonlítás":
         latest_export = latest_export_totals.head(3)
         with column:
             top3_lista(
-                f"Top 3 exportkategória — {name}",
+                f"Top 3 kategória a(z) {name} felé irányuló hazai exportban",
                 list(latest_export.items()),
                 szazalekos,
                 vilag_ertek(legfrissebb_idoszak, 2),
@@ -1430,7 +1429,7 @@ elif oldal == "Összehasonlítás":
         latest_import = latest_import_totals.head(3)
         with column:
             top3_lista(
-                f"Top 3 importkategória — {name}",
+                f"Top 3 kategória a(z) {name} felől jövő hazai importban",
                 list(latest_import.items()),
                 szazalekos,
                 vilag_ertek(legfrissebb_idoszak, 1),
@@ -1442,13 +1441,13 @@ elif oldal == "Összehasonlítás":
     with export_a:
         comparison_breakdown_panel(
             comparison_a_data, 2, group_column, n_kategoria,
-            f"{compare_a} - kivitel összetétele", "comparison-export-a",
+            f"Hazai kivitel összetétele {compare_a} felé", "comparison-export-a",
             idoszakok, bontas, szazalekos,
         )
     with export_b:
         comparison_breakdown_panel(
             comparison_b_data, 2, group_column, n_kategoria,
-            f"{compare_b} - kivitel összetétele", "comparison-export-b",
+            f"Hazai kivitel összetétele {compare_b} felé", "comparison-export-b",
             idoszakok, bontas, szazalekos,
         )
 
@@ -1457,20 +1456,20 @@ elif oldal == "Összehasonlítás":
     with import_a:
         comparison_breakdown_panel(
             comparison_a_data, 1, group_column, n_kategoria,
-            f"{compare_a} - behozatal összetétele", "comparison-import-a",
+            f"Hazai behozatal összetétele {compare_a} felől", "comparison-import-a",
             idoszakok, bontas, szazalekos,
         )
     with import_b:
         comparison_breakdown_panel(
             comparison_b_data, 1, group_column, n_kategoria,
-            f"{compare_b} - behozatal összetétele", "comparison-import-b",
+            f"Hazai behozatal összetétele {compare_b} felől", "comparison-import-b",
             idoszakok, bontas, szazalekos,
         )
 
 # ---------- LEKERDEZES OLDAL ----------
 elif oldal == "Lekérdezés":
-    st.markdown('<div class="szakasz-cim">Lekérdezés</div>', unsafe_allow_html=True)
-    st.markdown('<div class="leiras">Válasszon országokat és termékkategóriákat. A termékkategóriák a bal oldali beállításokban kiválasztott szint szerint jelennek meg és összegeződnek. A táblázat mindig milliárd euróban (Mrd €) mutatja az értékeket, a táblázat Excel-fájlként is letölthető.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="szakasz-cim">Részletes hazai külkereskedelmi adatok lekérdezése</div>', unsafe_allow_html=True)
+    st.markdown('<div class="leiras">Válasszon országokat és termékkategóriákat. A termékkategóriák a bal oldali beállításokban kiválasztott szint szerint jelennek meg és összegeződnek. A táblázat Excel-fájlként is letölthető. Az értékek a hazai külkereskedelemre vonatkoznak.</div>', unsafe_allow_html=True)
 
     aggregatum_nevek = selectable_aggregate_names()
     orszag_nevek = sorted([COUNTRY_NAMES[c] for c in COUNTRY_NAMES if c != "HU"], key=lambda x: x)
@@ -1576,7 +1575,6 @@ elif oldal == "Lekérdezés":
     tablazat["Érték (Mrd €)"] = tablazat["Érték"] / 1_000_000_000
     tablazat = tablazat.drop(columns=["Érték", "_idoszak_kod"], errors="ignore")
     st.markdown(f"Találatok száma: {len(tablazat)} sor")
-    st.markdown("A táblázat értékei milliárd euróban (Mrd €) értendők.")
     st.dataframe(tablazat, width='content', height=520)
     letoltheto = tablazat
 
@@ -1595,7 +1593,7 @@ elif oldal == "Lekérdezés":
         )
 
 else:
-    st.markdown('<div class="szakasz-cim">Információ</div>', unsafe_allow_html=True)
+    st.markdown('<div class="szakasz-cim">Termékcsoportok kategorizálása</div>', unsafe_allow_html=True)
     top_level_names = product_category_names("Felső szint")
     middle_level_names = product_category_names("Középszint")
     detailed_names = product_category_names("Részletes (HS2)")
