@@ -21,6 +21,25 @@ def selectable_aggregate_names() -> list[str]:
     ]
 
 
+def same_months_previous_year(months):
+    """Return the matching calendar months from one year earlier."""
+    return [
+        f"{int(month[:4]) - 1:04d}-{month[5:7]}"
+        for month in months
+    ]
+
+
+def previous_year_flow_totals(df: pd.DataFrame, months) -> dict[int, float]:
+    """Sum flows for the matching months one year earlier, regardless of UI range."""
+    previous_months = same_months_previous_year(months)
+    totals = (
+        df.loc[df["month"].isin(previous_months)]
+        .groupby("flow")["value_eur"]
+        .sum()
+    )
+    return {flow: float(totals.get(flow, 0.0)) for flow in (1, 2)}
+
+
 def period_group_totals(df, period, flow, group_column):
     """Sum detailed records by group for one selected time period and flow."""
     selected = df.loc[

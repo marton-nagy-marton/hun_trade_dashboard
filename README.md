@@ -102,7 +102,12 @@ kapcsolj Git LFS-re (`git lfs track "*.parquet"`).
   letöltési kódban változatlanul megmaradnak.
 - Ha a felhasználó egy aggregátumot és annak egy tagországát is kiválasztja,
   a dashboard az **uniót** veszi, nem az összeget.
-- Időbeli aggregálás (havi / negyedéves / éves) az alkalmazásban történik.
+- Az időbontás (havi / negyedéves / éves) határozza meg a választható kezdő és
+  záró időszakokat. Alapértelmezésben a legutóbbi időszak előző évi párjától
+  indul a kijelölt tartomány. Az év/év KPI-változások az előző év azonos
+  hónapjaiból számolódnak akkor is, ha azok kívül esnek a kijelölt tartományon.
+- Ha a kijelölt záró negyedév vagy év nem teljes, az alkalmazás figyelmeztet,
+  és az értéket csak a rendelkezésre álló hónapok alapján számolja.
 - %-os nézetben a nevező mindig a teljes magyar forgalom (világösszesen)
   az adott időszakban és forgalomban.
 

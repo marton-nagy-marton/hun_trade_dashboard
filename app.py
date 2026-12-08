@@ -19,11 +19,13 @@ from src.analysis import (  # noqa: E402
     exclude_special_partners,
     period_distribution,
     period_group_totals,
+    previous_year_flow_totals,
     rank_color_map,
     selectable_aggregate_names,
 )
 from src.overview import prepare_overview_data  # noqa: E402
 from src.product_taxonomy import (  # noqa: E402
+    HS2_PRODUCT_EXAMPLES,
     TAXONOMY_LEVELS,
     map_product_categories,
     product_categories,
@@ -274,28 +276,52 @@ with st.sidebar:
     )
     st.markdown("---")
     st.markdown("### Beállítások")
-    st.markdown("Időszak")
-    alap_kezdo_idx = max(0, len(honapok) - 18) if len(honapok) >= 2 else 0
-    kezdo = st.selectbox(
-        "Kezdő hónap",
-        honapok,
-        index=alap_kezdo_idx,
-        help="A vizsgált időszak első hónapja; ez a hónap is beleszámít.",
-    )
-    zaró_idx = honapok.index(kezdo)
-    zaro_lehet = honapok[zaró_idx:]
-    zaro = st.selectbox(
-        "Záró hónap",
-        zaro_lehet,
-        index=len(zaro_lehet) - 1,
-        help="A vizsgált időszak utolsó hónapja; ez a hónap is beleszámít.",
-    )
     bontas = st.radio(
         "Időbeli bontás",
         ["Havi", "Negyedéves", "Éves"],
         index=1,
-        help="A kiválasztott hónapok havi, negyedéves vagy éves csoportosítása.",
+        key="time_aggregation",
+        help="A kezdő és záró időszak választható havi, negyedéves vagy éves bontását határozza meg.",
     )
+    period_options = sorted({honapbol_idoszak(month, bontas) for month in honapok})
+    latest_available_period = period_options[-1]
+    previous_year_period = elozo_evi_idoszak(latest_available_period, bontas)
+    default_start_period = (
+        previous_year_period
+        if previous_year_period in period_options
+        else period_options[0]
+    )
+    start_period = st.selectbox(
+        "Kezdő időszak",
+        period_options,
+        index=period_options.index(default_start_period),
+        format_func=lambda period: idoszak_cimke(period, bontas),
+        key=f"time_start_{bontas}",
+        help="A kiválasztott időbontás szerinti első vizsgált hónap, negyedév vagy év.",
+    )
+    end_period_options = [
+        period for period in period_options if period >= start_period
+    ]
+    end_period = st.selectbox(
+        "Záró időszak",
+        end_period_options,
+        index=len(end_period_options) - 1,
+        format_func=lambda period: idoszak_cimke(period, bontas),
+        key=f"time_end_{bontas}_{start_period}",
+        help="A kiválasztott időbontás szerinti utolsó vizsgált hónap, negyedév vagy év.",
+    )
+    if bontas != "Havi":
+        expected_months = 3 if bontas == "Negyedéves" else 12
+        current_period_months = [
+            month for month in honapok
+            if honapbol_idoszak(month, bontas) == end_period
+        ]
+        if len(current_period_months) < expected_months:
+            st.warning(
+                f"A kiválasztott záró időszak ({idoszak_cimke(end_period, bontas)}) "
+                "nem teljes; az értékek csak a rendelkezésre álló hónapokat tartalmazzák. "
+                "Az év/év változást ugyanezen hónapok előző évi értékeihez viszonyítjuk."
+            )
     megjelenites = st.radio(
         "Megjelenítés",
         ["Euró (€)", "Adott időszaki összeg arányában (%)"],
@@ -320,8 +346,12 @@ with st.sidebar:
     st.caption(f"Elérhető időtartam: {honapok[0]} - {honapok[-1]}")
     st.caption("Forrás: Eurostat COMEXT. Az adatok nem számottevő mértékben eltérhetnek a KSH által közölt adatoktól.")
 
-# Szurt idoszak honapjai
-valasztott_honapok = [h for h in honapok if kezdo <= h <= zaro]
+# Szűrt időszakok hónapjai
+valasztott_honapok = [
+    month
+    for month in honapok
+    if start_period <= honapbol_idoszak(month, bontas) <= end_period
+]
 df_idoszak = df[df["month"].isin(valasztott_honapok)].copy()
 df_idoszak["idoszak"] = df_idoszak["month"].apply(lambda h: honapbol_idoszak(h, bontas))
 df_idoszak = map_product_categories(df_idoszak, product_level)
@@ -330,7 +360,6 @@ df_idoszak["termekkategoria"] = df_idoszak["termekkategoria"].fillna(
 )
 idoszakok = sorted(df_idoszak["idoszak"].unique().tolist())
 legfrissebb_idoszak = idoszakok[-1] if idoszakok else None
-elozo_evi = elozo_evi_idoszak(legfrissebb_idoszak, bontas) if legfrissebb_idoszak else None
 
 # Vilagosszesen idoszakonkent es forgalmankent: a reszletes HS2 sorok osszege
 vilag = (
@@ -357,23 +386,21 @@ def osszesitett(df_szurt, csoportositas):
     return g.rename(columns={csoportositas: "csoport"})
 
 
-def kpi_ertekek(df_szurt):
+def kpi_ertekek(df_szurt, df_yoy):
     """Legfrissebb idoszak + elozo evi azonos idoszak osszesitve."""
     def osszeg(idoszak_lista, flow):
-        m = df_szurt[df_szurt["month"].isin(idoszak_lista) & (df_szurt["flow"] == flow)]["value_eur"].sum()
+        m = df_szurt[
+            df_szurt["month"].isin(idoszak_lista) & (df_szurt["flow"] == flow)
+        ]["value_eur"].sum()
         return float(m)
     # Legfrissebb idoszak honapjai
     leg_honapok = [h for h in valasztott_honapok if honapbol_idoszak(h, bontas) == legfrissebb_idoszak]
-    # Elozo evi azonos idoszak honapjai (lehet, hogy a valasztott idoszakon kivul van)
-    elozo_honapok = []
-    for h in honapok:
-        if honapbol_idoszak(h, bontas) == elozo_evi:
-            elozo_honapok.append(h)
     kiv = osszeg(leg_honapok, 2)
     beh = osszeg(leg_honapok, 1)
     egy = kiv - beh
-    kiv_e = osszeg(elozo_honapok, 2)
-    beh_e = osszeg(elozo_honapok, 1)
+    previous_year_totals = previous_year_flow_totals(df_yoy, leg_honapok)
+    kiv_e = previous_year_totals[2]
+    beh_e = previous_year_totals[1]
     egy_e = kiv_e - beh_e
     def delta_sz(v, ve):
         if ve == 0 or pd.isna(ve):
@@ -432,7 +459,15 @@ def halmozott_diagram(agg, cim, szazalekos, vilag_osszes_dict, x_cim, bontas="Ha
     agg = agg.copy()
     agg["idoszak_cimke"] = agg["idoszak"].apply(lambda x: idoszak_cimke(x, bontas))
     ossz = agg.groupby("idoszak")["value_eur"].sum().to_dict()
-    idoszak_sorrend = [idoszak_cimke(x, bontas) for x in sorted(agg["idoszak"].unique().tolist(), reverse=True)]
+    rendezett_idoszakok = sorted(
+        agg["idoszak"].unique().tolist(), reverse=True
+    )
+    idoszak_sorrend = [
+        idoszak_cimke(period, bontas) for period in rendezett_idoszakok
+    ]
+    idoszak_kategoriak = [
+        period_axis_value(period, bontas) for period in rendezett_idoszakok
+    ]
     fig = go.Figure()
     # Csoportok sorrendje: osszesitett ertek szerint csokkeno,
     # az Egyeb mindig a rud vegen (jobb oldalon), fuggetlenul a meretetol.
@@ -471,16 +506,20 @@ def halmozott_diagram(agg, cim, szazalekos, vilag_osszes_dict, x_cim, bontas="Ha
             szazalekok.append(f"{fmt_osztas(sz)} %" if sz > 0 else "")
         fig.add_trace(
             go.Bar(
-                y=resz["idoszak_cimke"].tolist(),
+                y=[
+                    period_axis_value(period, bontas)
+                    for period in resz["idoszak"]
+                ],
                 x=x_ertekek,
                 name=cs,
                 orientation="h",
                 marker_color=color_map[cs],
+                customdata=resz["idoszak_cimke"].tolist(),
                 text=szazalekok,
                 textposition="inside",
                 textfont=dict(color=szoveg_szin(color_map[cs]), size=11, family=BETUTIPUS),
                 hovertemplate=(
-                    f"Csoport: {cs}<br>Időszak: %{{y}}<br>"
+                    f"Csoport: {cs}<br>Időszak: %{{customdata}}<br>"
                     + ("Világ összesen arányában: %{x:.1f} %" if szazalekos else "Érték: %{x:,.1f} €")
                     + "<extra></extra>"
                 ),
@@ -498,7 +537,15 @@ def halmozott_diagram(agg, cim, szazalekos, vilag_osszes_dict, x_cim, bontas="Ha
         else:
             felirat = fmt_eur(o)
             xpos = o
-        fig.add_annotation(x=xpos, y=idsz_cimke, text=felirat, showarrow=False, xanchor="left", xshift=6, font=dict(size=12, color="#0B2C4A", family=BETUTIPUS))
+        fig.add_annotation(
+            x=xpos,
+            y=period_axis_value(idsz, bontas),
+            text=felirat,
+            showarrow=False,
+            xanchor="left",
+            xshift=6,
+            font=dict(size=12, color="#0B2C4A", family=BETUTIPUS),
+        )
     idoszaki_osszegek = {}
     for trace in fig.data:
         for period_label, ertek in zip(trace.y, trace.x):
@@ -531,7 +578,7 @@ def halmozott_diagram(agg, cim, szazalekos, vilag_osszes_dict, x_cim, bontas="Ha
         hoverlabel=dict(font=dict(family=BETUTIPUS)),
         xaxis_title=x_cim,
         yaxis_title="Időszak",
-        yaxis=dict(categoryorder="array", categoryarray=idoszak_sorrend),
+        yaxis=period_axis_options(idoszak_kategoriak, idoszak_sorrend),
         plot_bgcolor="white",
         paper_bgcolor="white",
     )
@@ -583,6 +630,22 @@ def top_n_atcsoportositas(agg, n):
 
 def overview_period_label(period, bontas):
     return idoszak_cimke(period, bontas)
+
+
+def period_axis_value(period, bontas):
+    label = idoszak_cimke(period, bontas)
+    return f"year:{label}" if bontas == "Éves" else label
+
+
+def period_axis_options(categories, labels):
+    options = {
+        "type": "category",
+        "categoryorder": "array",
+        "categoryarray": categories,
+    }
+    if categories != labels:
+        options.update(tickmode="array", tickvals=categories, ticktext=labels)
+    return options
 
 
 def overview_eur_scale(values):
@@ -795,8 +858,7 @@ def overview_trade_chart(data, periods, bontas):
         tickangle=-45,
         automargin=True,
         gridcolor="#EEF1F4",
-        categoryorder="array",
-        categoryarray=labels,
+        **period_axis_options(labels, labels),
     )
     fig.update_yaxes(
         title_text=f"Forgalom ({left_unit})",
@@ -861,8 +923,7 @@ def overview_balance_chart(data, periods, bontas):
         tickangle=-45,
         automargin=True,
         gridcolor="#EEF1F4",
-        categoryorder="array",
-        categoryarray=labels,
+        **period_axis_options(labels, labels),
     )
     fig.update_yaxes(
         title_text=f"Egyenleg ({unit})",
@@ -889,7 +950,10 @@ if oldal == "Áttekintés":
         df_idoszak,
         lambda month: honapbol_idoszak(month, bontas),
     )
-    overview_kpi = kpi_ertekek(overview_data)
+    overview_kpi = kpi_ertekek(
+        overview_data,
+        df[df["product"] != "TOTAL"],
+    )
     k1, k2, k3 = st.columns(3, gap="large")
     with k1:
         kpi_kartya(
@@ -1008,7 +1072,10 @@ elif oldal == "Földrajzi bontás":
         df_idoszak["partner"].isin(partner_hal)
         & (df_idoszak["product"] != "TOTAL")
     ]
-    kpi = kpi_ertekek(kpi_df)
+    kpi_yoy_df = df[
+        df["partner"].isin(partner_hal) & (df["product"] != "TOTAL")
+    ]
+    kpi = kpi_ertekek(kpi_df, kpi_yoy_df)
 
     # KPI sor
     c1, c2, c3 = st.columns(3, gap="large")
@@ -1129,7 +1196,10 @@ elif oldal == "Termékbontás":
         & (df_idoszak["product"] != "TOTAL")
     ].copy()
     df_term["csoport"] = df_term["partner"].map(MEGJELENITESI_NEVEK).fillna(df_term["partner"])
-    kpi = kpi_ertekek(df_term)
+    kpi_yoy_df = df[
+        df["product"].isin(termek_hal) & (df["product"] != "TOTAL")
+    ]
+    kpi = kpi_ertekek(df_term, kpi_yoy_df)
 
     c1, c2, c3 = st.columns(3, gap="large")
     vilag_kiv = vilag_ertek(legfrissebb_idoszak, 2)
@@ -1535,6 +1605,7 @@ else:
             {
                 "HS2-kód": code,
                 "Részletes kategória": detailed_names[code],
+                "Jellemző termékpéldák": HS2_PRODUCT_EXAMPLES[code],
                 "Középszintű kategória": middle_level_names.get(code, "—"),
                 "Felső szintű kategória": top_level_names.get(code, "—"),
             }
@@ -1545,7 +1616,7 @@ else:
         f'<div class="leiras">A táblázat az alkalmazásban definiált teljes termékkategorizálást mutatja: '
         f'{len(product_categories("Felső szint"))} felső szintű kategória, '
         f'{len(product_categories("Középszint"))} középszintű kategória és '
-        f'{len(detailed_names)} részletes HS2-kód.</div>',
+        f'{len(detailed_names)} részletes HS2-kód. A termékpéldák szemléltető jellegűek, nem teljes felsorolások.</div>',
         unsafe_allow_html=True,
     )
     st.dataframe(

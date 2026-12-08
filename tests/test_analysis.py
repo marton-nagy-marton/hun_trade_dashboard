@@ -7,9 +7,11 @@ from src.analysis import (
     rank_color_map,
     period_distribution,
     period_group_totals,
+    previous_year_flow_totals,
     selectable_aggregate_names,
 )
 from src.product_taxonomy import (
+    HS2_PRODUCT_EXAMPLES,
     TAXONOMY_LEVELS,
     map_product_categories,
     product_categories,
@@ -25,6 +27,32 @@ from src.reference import (
 
 
 class AnalysisInputTests(unittest.TestCase):
+    def test_every_detailed_category_has_product_examples(self):
+        detailed_codes = set(product_category_names("Részletes (HS2)"))
+
+        self.assertEqual(set(HS2_PRODUCT_EXAMPLES), detailed_codes)
+        self.assertTrue(
+            all(example.strip() for example in HS2_PRODUCT_EXAMPLES.values())
+        )
+
+    def test_yoy_totals_use_matching_months_outside_the_selected_range(self):
+        source = pd.DataFrame(
+            [
+                ("2024-06", 2, 900.0),
+                ("2024-07", 2, 100.0),
+                ("2024-08", 2, 200.0),
+                ("2024-09", 2, 300.0),
+                ("2024-07", 1, 50.0),
+                ("2025-07", 2, 500.0),
+            ],
+            columns=["month", "flow", "value_eur"],
+        )
+
+        self.assertEqual(
+            previous_year_flow_totals(source, ["2025-07", "2025-08", "2025-09"]),
+            {1: 50.0, 2: 600.0},
+        )
+
     def test_special_partners_are_excluded_without_mutating_source_data(self):
         source = pd.DataFrame(
             [
