@@ -17,6 +17,7 @@ from src.product_taxonomy import (
     product_categories,
     product_category_names,
     product_codes_for_categories,
+    remap_product_categories,
 )
 from src.reference import (
     AGGREGATES,
@@ -135,8 +136,8 @@ class AnalysisInputTests(unittest.TestCase):
 
     def test_taxonomy_levels_cover_all_detailed_hs2_codes(self):
         detailed_codes = set(HS2_NAMES) - {"TOTAL"}
-        self.assertEqual(TAXONOMY_LEVELS, ("Középszint", "Részletes (HS2)"))
-        self.assertEqual(len(product_categories("Középszint")), 26)
+        self.assertEqual(TAXONOMY_LEVELS, ("Áttekintő szint", "Részletes (HS2)"))
+        self.assertEqual(len(product_categories("Áttekintő szint")), 26)
         self.assertEqual(
             product_categories("Részletes (HS2)")[:2],
             [HS2_NAMES["01"], HS2_NAMES["02"]],
@@ -152,11 +153,47 @@ class AnalysisInputTests(unittest.TestCase):
             )
 
         rows = pd.DataFrame({"product": ["01", "02", "87"]})
-        mapped = map_product_categories(rows, "Középszint")
+        mapped = map_product_categories(rows, "Áttekintő szint")
         self.assertEqual(
             mapped["termekkategoria"].tolist(),
             ["Élő állatok, állati termékek"] * 2
             + ["Vasúti és közúti járművek"],
+        )
+
+    def test_remapping_categories_preserves_the_underlying_hs2_selection(self):
+        overview_selection = ["Vasúti és közúti járművek"]
+        detailed_selection = remap_product_categories(
+            overview_selection,
+            "Áttekintő szint",
+            "Részletes (HS2)",
+        )
+
+        self.assertEqual(
+            detailed_selection,
+            [HS2_NAMES[code] for code in ("86", "87")],
+        )
+        self.assertEqual(
+            remap_product_categories(
+                detailed_selection,
+                "Részletes (HS2)",
+                "Áttekintő szint",
+            ),
+            overview_selection,
+        )
+
+    def test_remapping_multiple_categories_keeps_taxonomy_order(self):
+        detailed_selection = remap_product_categories(
+            [
+                "Vasúti és közúti járművek",
+                "Mechanikus és elektromos gépek, berendezések",
+            ],
+            "Áttekintő szint",
+            "Részletes (HS2)",
+        )
+
+        self.assertEqual(
+            detailed_selection,
+            [HS2_NAMES[code] for code in ("84", "85", "86", "87")],
         )
 
 

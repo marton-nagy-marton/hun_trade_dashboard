@@ -30,6 +30,7 @@ from src.product_taxonomy import (  # noqa: E402
     product_categories,
     product_category_names,
     product_codes_for_categories,
+    remap_product_categories,
 )
 from src.reference import AGGREGATES, COUNTRY_NAMES  # noqa: E402
 
@@ -317,6 +318,37 @@ def update_time_periods_for_aggregation():
     st.session_state["_previous_time_aggregation"] = current_aggregation
 
 
+def update_product_selections_for_level():
+    previous_level = st.session_state.get("_previous_product_level")
+    current_level = st.session_state["product_level"]
+    if previous_level == current_level:
+        return
+    if previous_level not in TAXONOMY_LEVELS:
+        st.session_state["_previous_product_level"] = current_level
+        return
+
+    def remap_widget_selection(key, multiple):
+        saved_key = f"_saved_page_{key}"
+        selected = st.session_state.get(key, st.session_state.get(saved_key))
+        if selected is None:
+            return
+        mapped = remap_product_categories(selected, previous_level, current_level)
+        if not multiple:
+            if not mapped:
+                return
+            mapped = mapped[0]
+        st.session_state[key] = mapped
+        st.session_state[saved_key] = (
+            mapped.copy() if isinstance(mapped, list) else mapped
+        )
+
+    for key in ("product_page_selected_categories", "query_products"):
+        remap_widget_selection(key, multiple=True)
+    for key in ("comparison_category_a", "comparison_category_b"):
+        remap_widget_selection(key, multiple=False)
+    st.session_state["_previous_product_level"] = current_level
+
+
 def period_data_from_master(
     master,
     period_mask,
@@ -415,12 +447,18 @@ with st.sidebar:
         help="A földrajzi, termékbontási és összehasonlító diagramokon, valamint KPI-kon euróértéket vagy a teljes magyar kivitel/behozatal arányát mutatja. Az áttekintés euróban, a lekérdezési táblázat milliárd euróban marad.",
     )
     szazalekos = megjelenites == "Adott időszaki összeg arányában (%)"
+    if "_previous_product_level" not in st.session_state:
+        st.session_state["_previous_product_level"] = st.session_state.get(
+            "product_level",
+            "Részletes (HS2)",
+        )
     product_level = st.selectbox(
         "Termékkategóriák szintje",
         TAXONOMY_LEVELS,
         index=1,
         key="product_level",
-        help="A kiválasztott termékkategorizálást minden oldalon alkalmazza. A részletes szint az eredeti HS2-fejezeteket, a középszint 26 HS-fejezetcsoportot mutatja.",
+        on_change=update_product_selections_for_level,
+        help="A kiválasztott termékkategorizálást minden oldalon alkalmazza. A részletes szint az eredeti HS2-fejezeteket, az áttekintő szint 26 aggregált fejezetcsoport mutat.",
     )
     n_kategoria = st.selectbox(
         "Megjelenített kategóriák száma",
@@ -1286,15 +1324,6 @@ elif oldal == "Termékbontás":
     st.markdown('<div class="leiras">Válassza ki a vizsgálni kívánt termékkategóriákat. Az oldal a kiválasztott termékkategóriákra vonatkozóan jeleníti meg a hazai külkereskedelmi adatokat.</div>', unsafe_allow_html=True)
 
     product_options = product_categories(product_level)
-    product_level_changed = (
-        st.session_state.get("_product_page_previous_level") != product_level
-    )
-    if product_level_changed:
-        st.session_state["product_page_selected_categories"] = product_options
-        st.session_state["_saved_page_product_page_selected_categories"] = (
-            product_options.copy()
-        )
-        st.session_state["_product_page_previous_level"] = product_level
     product_selection = saved_page_widget_value(
         "product_page_selected_categories", product_options, product_options
     )
@@ -1444,19 +1473,6 @@ elif oldal == "Összehasonlítás":
     else:
         col_a, col_b = st.columns(2)
         comparison_categories = product_categories(product_level)
-        comparison_level_changed = (
-            st.session_state.get("_comparison_previous_level") != product_level
-        )
-        if comparison_level_changed:
-            st.session_state["comparison_category_a"] = comparison_categories[0]
-            st.session_state["comparison_category_b"] = comparison_categories[1]
-            st.session_state["_saved_page_comparison_category_a"] = (
-                comparison_categories[0]
-            )
-            st.session_state["_saved_page_comparison_category_b"] = (
-                comparison_categories[1]
-            )
-            st.session_state["_comparison_previous_level"] = product_level
         category_a_default = saved_page_widget_value(
             "comparison_category_a",
             comparison_categories[0],
@@ -1699,14 +1715,6 @@ elif oldal == "Lekérdezés":
     alap_termekek = list(
         dict.fromkeys(termek_nev_kod[code] for code in ("87", "85"))
     )
-    query_level_changed = (
-        st.session_state.get("_query_previous_product_level") != product_level
-    )
-    if query_level_changed:
-        st.session_state["_query_previous_product_level"] = product_level
-        st.session_state["_saved_page_query_products"] = alap_termekek.copy()
-        if "query_products" in st.session_state:
-            st.session_state["query_products"] = alap_termekek.copy()
     query_product_selection = saved_page_widget_value(
         "query_products", alap_termekek, termek_nevek
     )
@@ -1834,7 +1842,7 @@ elif oldal == "Lekérdezés":
 
 else:
     st.markdown('<div class="szakasz-cim">Termékcsoportok kategorizálása</div>', unsafe_allow_html=True)
-    middle_level_names = product_category_names("Középszint")
+    middle_level_names = product_category_names("Áttekintő szint")
     detailed_names = product_category_names("Részletes (HS2)")
     codes = sorted(detailed_names, key=int)
     taxonomy_table = pd.DataFrame(
@@ -1850,7 +1858,7 @@ else:
     )
     st.markdown(
         f'<div class="leiras">A táblázat az alkalmazásban definiált teljes termékkategorizálást mutatja: '
-        f'{len(product_categories("Középszint"))} áttekintő kategória és '
+        f'{len(product_categories("Áttekintő szint"))} áttekintő kategória és '
         f'{len(detailed_names)} részletes HS2-kód. A termékpéldák szemléltető jellegűek, nem teljes felsorolások.</div>',
         unsafe_allow_html=True,
     )

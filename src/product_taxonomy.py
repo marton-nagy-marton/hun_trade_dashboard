@@ -31,7 +31,7 @@ _SECOND_LEVEL_GROUPS = {
     "Művészeti, bizalmas és egyéb termékadatok": ("00", "97", "99"),
 }
 
-TAXONOMY_LEVELS = ("Középszint", "Részletes (HS2)")
+TAXONOMY_LEVELS = ("Áttekintő szint", "Részletes (HS2)")
 
 HS2_PRODUCT_EXAMPLES = {
     "00": "Bizalmasított áruk; a termékfajta nem nyilvános",
@@ -137,7 +137,7 @@ HS2_PRODUCT_EXAMPLES = {
 
 def product_categories(level):
     """Return display labels in the selected taxonomy level."""
-    if level == "Középszint":
+    if level == "Áttekintő szint":
         return list(_SECOND_LEVEL_GROUPS)
     if level == "Részletes (HS2)":
         codes = [code for code in HS2_NAMES if code not in {"00", "TOTAL"}]
@@ -152,7 +152,7 @@ def product_category_names(level):
         return {code: name for code, name in HS2_NAMES.items() if code != "TOTAL"}
 
     names = {}
-    if level != "Középszint":
+    if level != "Áttekintő szint":
         raise ValueError(f"Unknown product taxonomy level: {level}")
 
     for label, codes in _SECOND_LEVEL_GROUPS.items():
@@ -168,6 +168,24 @@ def product_codes_for_categories(level, selected_categories):
         for code, label in names.items()
         if label in selected_categories
     }
+
+
+def remap_product_categories(selected_categories, source_level, target_level):
+    """Keep the selected HS2 codes while changing their display taxonomy."""
+    if isinstance(selected_categories, str):
+        selected_categories = [selected_categories]
+    selected_codes = product_codes_for_categories(source_level, selected_categories)
+    target_names = product_category_names(target_level)
+    mapped_names = {
+        target_names[code]
+        for code in selected_codes
+        if code in target_names
+    }
+    return [
+        category
+        for category in product_categories(target_level)
+        if category in mapped_names
+    ]
 
 
 def map_product_categories(df, level, source_column="product"):
