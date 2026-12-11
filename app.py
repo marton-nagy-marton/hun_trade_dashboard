@@ -270,6 +270,53 @@ def saved_page_widget_value(key, default, options=None):
     return value if value in options else default
 
 
+def update_time_periods_for_aggregation():
+    previous_aggregation = st.session_state.get("_previous_time_aggregation")
+    current_aggregation = st.session_state["time_aggregation"]
+    if previous_aggregation == current_aggregation:
+        return
+
+    previous_periods = sorted(
+        {honapbol_idoszak(month, previous_aggregation) for month in honapok}
+    )
+    previous_start = st.session_state.get(
+        f"time_start_{previous_aggregation}",
+        previous_periods[0],
+    )
+    if previous_start not in previous_periods:
+        previous_start = previous_periods[0]
+    previous_end_key = f"time_end_{previous_aggregation}_{previous_start}"
+    previous_end_options = [
+        period for period in previous_periods if period >= previous_start
+    ]
+    previous_end = st.session_state.get(
+        previous_end_key,
+        previous_end_options[-1],
+    )
+    if previous_end not in previous_end_options:
+        previous_end = previous_end_options[-1]
+
+    start_months = [
+        month
+        for month in honapok
+        if honapbol_idoszak(month, previous_aggregation) == previous_start
+    ]
+    end_months = [
+        month
+        for month in honapok
+        if honapbol_idoszak(month, previous_aggregation) == previous_end
+    ]
+    if not start_months or not end_months:
+        st.session_state["_previous_time_aggregation"] = current_aggregation
+        return
+
+    new_start = honapbol_idoszak(start_months[0], current_aggregation)
+    new_end = honapbol_idoszak(end_months[-1], current_aggregation)
+    st.session_state[f"time_start_{current_aggregation}"] = new_start
+    st.session_state[f"time_end_{current_aggregation}_{new_start}"] = new_end
+    st.session_state["_previous_time_aggregation"] = current_aggregation
+
+
 def period_data_from_master(
     master,
     period_mask,
@@ -310,11 +357,17 @@ with st.sidebar:
     )
     st.markdown("---")
     st.markdown("### Beállítások")
+    if "_previous_time_aggregation" not in st.session_state:
+        st.session_state["_previous_time_aggregation"] = st.session_state.get(
+            "time_aggregation",
+            "Negyedéves",
+        )
     bontas = st.radio(
         "Időbeli bontás",
         ["Havi", "Negyedéves", "Éves"],
         index=1,
         key="time_aggregation",
+        on_change=update_time_periods_for_aggregation,
         help="A kezdő és záró időszak választható havi, negyedéves vagy éves bontását határozza meg.",
     )
     period_options = sorted({honapbol_idoszak(month, bontas) for month in honapok})
