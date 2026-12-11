@@ -29,11 +29,18 @@ def same_months_previous_year(months):
     ]
 
 
-def previous_year_flow_totals(df: pd.DataFrame, months) -> dict[int, float]:
+def previous_year_flow_totals(
+    df: pd.DataFrame,
+    months,
+    row_mask: pd.Series | None = None,
+) -> dict[int, float]:
     """Sum flows for the matching months one year earlier, regardless of UI range."""
     previous_months = same_months_previous_year(months)
+    selected = df["month"].isin(previous_months)
+    if row_mask is not None:
+        selected &= row_mask
     totals = (
-        df.loc[df["month"].isin(previous_months)]
+        df.loc[selected, ["flow", "value_eur"]]
         .groupby("flow")["value_eur"]
         .sum()
     )

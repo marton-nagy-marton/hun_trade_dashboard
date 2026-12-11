@@ -10,9 +10,17 @@ _EU_ZONE_BY_PARTNER = {
 }
 
 
-def prepare_overview_data(df, periodizer):
+def prepare_overview_data(df, periodizer, row_mask=None):
     """Keep detailed rows and apply the current EU aggregates to each partner."""
-    details = df.loc[df["product"] != "TOTAL"].copy()
+    detailed_rows = df["product"] != "TOTAL"
+    if row_mask is not None:
+        detailed_rows &= row_mask
+    columns = [
+        column
+        for column in ("month", "partner", "product", "flow", "value_eur")
+        if column in df.columns
+    ]
+    details = df.loc[detailed_rows, columns].copy()
     details["idoszak"] = details["month"].map(periodizer)
     details["eu_zone"] = details["partner"].map(_EU_ZONE_BY_PARTNER)
     if details["eu_zone"].isna().any():

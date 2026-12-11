@@ -53,6 +53,24 @@ class OverviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ZZ"):
             prepare_overview_data(df, lambda month: month[:4])
 
+    def test_prepare_overview_data_applies_period_mask_before_copying_rows(self):
+        df = pd.DataFrame(
+            [
+                ("2024-12", "DE", "01", 2, 10.0),
+                ("2025-01", "DE", "01", 2, 20.0),
+            ],
+            columns=["month", "partner", "product", "flow", "value_eur"],
+        )
+
+        result = prepare_overview_data(
+            df,
+            lambda month: month[:4],
+            row_mask=df["month"] == "2025-01",
+        )
+
+        self.assertEqual(result["month"].tolist(), ["2025-01"])
+        self.assertEqual(result["value_eur"].tolist(), [20.0])
+
     def test_top_n_distribution_includes_remainder_and_excluded_trade(self):
         values = pd.Series(
             {"A": 50, "B": 30, "C": 10, "D": 5},

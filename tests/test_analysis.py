@@ -53,6 +53,26 @@ class AnalysisInputTests(unittest.TestCase):
             {1: 50.0, 2: 600.0},
         )
 
+    def test_yoy_totals_apply_row_mask_without_materializing_a_filtered_frame(self):
+        source = pd.DataFrame(
+            [
+                ("2024-07", "DE", 2, 600.0),
+                ("2024-07", "AT", 2, 400.0),
+                ("2024-07", "DE", 1, 50.0),
+                ("2024-07", "AT", 1, 25.0),
+            ],
+            columns=["month", "partner", "flow", "value_eur"],
+        )
+
+        self.assertEqual(
+            previous_year_flow_totals(
+                source,
+                ["2025-07"],
+                row_mask=source["partner"] == "DE",
+            ),
+            {1: 50.0, 2: 600.0},
+        )
+
     def test_special_partners_are_excluded_without_mutating_source_data(self):
         source = pd.DataFrame(
             [

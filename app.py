@@ -27,7 +27,6 @@ from src.overview import prepare_overview_data  # noqa: E402
 from src.product_taxonomy import (  # noqa: E402
     HS2_PRODUCT_EXAMPLES,
     TAXONOMY_LEVELS,
-    map_product_categories,
     product_categories,
     product_category_names,
     product_codes_for_categories,
@@ -169,6 +168,14 @@ def abra_plotly(fig, key=None):
     st.plotly_chart(fig, width="stretch", key=key, theme="streamlit")
 
 
+def excel_fajl_adatok(dataframe):
+    """Generate an Excel workbook only when its download is requested."""
+    buffer = io.BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        dataframe.to_excel(writer, index=False, sheet_name="Adatok")
+    return buffer.getvalue()
+
+
 def delta_osztaly(v):
     if pd.isna(v) or v == 0:
         return "kpi-delta-null"
@@ -261,6 +268,27 @@ def saved_page_widget_value(key, default, options=None):
         matching = [item for item in value if item in options]
         return default if value and not matching else matching
     return value if value in options else default
+
+
+def period_data_from_master(
+    master,
+    period_mask,
+    period_lookup,
+    product_level,
+    partner_codes=None,
+    product_codes=None,
+):
+    """Build a filtered, uncached working frame without mutating the master."""
+    selected_rows = period_mask & (master["product"] != "TOTAL")
+    if partner_codes is not None:
+        selected_rows &= master["partner"].isin(partner_codes)
+    if product_codes is not None:
+        selected_rows &= master["product"].isin(product_codes)
+    period_data = master.loc[selected_rows].copy()
+    period_data["idoszak"] = period_data["month"].map(period_lookup)
+    categories = period_data["product"].map(product_category_names(product_level))
+    period_data["termekkategoria"] = categories.fillna(period_data["product"])
+    return period_data
 
 
 # ---------- Oldalsav: globalis beallitasok ----------
@@ -362,22 +390,22 @@ valasztott_honapok = [
     for month in honapok
     if start_period <= honapbol_idoszak(month, bontas) <= end_period
 ]
-df_idoszak = df[df["month"].isin(valasztott_honapok)].copy()
-df_idoszak["idoszak"] = df_idoszak["month"].apply(lambda h: honapbol_idoszak(h, bontas))
-df_idoszak = map_product_categories(df_idoszak, product_level)
-df_idoszak["termekkategoria"] = df_idoszak["termekkategoria"].fillna(
-    df_idoszak["product"]
-)
-idoszakok = sorted(df_idoszak["idoszak"].unique().tolist())
+period_lookup = {
+    month: honapbol_idoszak(month, bontas)
+    for month in valasztott_honapok
+}
+period_mask = df["month"].isin(valasztott_honapok)
+idoszakok = sorted(set(period_lookup.values()))
 legfrissebb_idoszak = idoszakok[-1] if idoszakok else None
 
-# Vilagosszesen idoszakonkent es forgalmankent: a reszletes HS2 sorok osszege
-vilag = (
-    df[df["month"].isin(valasztott_honapok) & (df["product"] != "TOTAL")]
-    .copy()
-)
-vilag["idoszak"] = vilag["month"].apply(lambda h: honapbol_idoszak(h, bontas))
-vilag_osszes = vilag.groupby(["idoszak", "flow"])["value_eur"].sum().to_dict()
+# Aggregate from one narrow temporary selection of the shared master frame.
+vilag_adatok = df.loc[
+    period_mask & (df["product"] != "TOTAL"),
+    ["month", "flow", "value_eur"],
+].copy()
+vilag_adatok["idoszak"] = vilag_adatok["month"].map(period_lookup)
+vilag_osszes = vilag_adatok.groupby(["idoszak", "flow"])["value_eur"].sum().to_dict()
+del vilag_adatok
 
 
 def vilag_ertek(idoszak, flow):
@@ -396,7 +424,7 @@ def osszesitett(df_szurt, csoportositas):
     return g.rename(columns={csoportositas: "csoport"})
 
 
-def kpi_ertekek(df_szurt, df_yoy):
+def kpi_ertekek(df_szurt, df_yoy, yoy_mask=None):
     """Legfrissebb idoszak + elozo evi azonos idoszak osszesitve."""
     def osszeg(idoszak_lista, flow):
         m = df_szurt[
@@ -408,7 +436,11 @@ def kpi_ertekek(df_szurt, df_yoy):
     kiv = osszeg(leg_honapok, 2)
     beh = osszeg(leg_honapok, 1)
     egy = kiv - beh
-    previous_year_totals = previous_year_flow_totals(df_yoy, leg_honapok)
+    previous_year_totals = previous_year_flow_totals(
+        df_yoy,
+        leg_honapok,
+        row_mask=yoy_mask,
+    )
     kiv_e = previous_year_totals[2]
     beh_e = previous_year_totals[1]
     egy_e = kiv_e - beh_e
@@ -771,9 +803,24 @@ def overview_ranked_bar_figure(items):
 
 
 def overview_ranked_bar_panel(data, period, flow, dimension, limit, title, key):
-    group_column = "partner" if dimension == "partner" else "termekkategoria"
-    rankings = period_distribution(data, period, flow, group_column, limit)
-    name_map = COUNTRY_NAMES if dimension == "partner" else {}
+    if dimension == "partner":
+        rankings = period_distribution(data, period, flow, "partner", limit)
+        name_map = COUNTRY_NAMES
+    else:
+        latest_period_data = data.loc[data["idoszak"] == period].copy()
+        latest_period_data["termekkategoria"] = (
+            latest_period_data["product"]
+            .map(product_category_names(product_level))
+            .fillna(latest_period_data["product"])
+        )
+        rankings = period_distribution(
+            latest_period_data,
+            period,
+            flow,
+            "termekkategoria",
+            limit,
+        )
+        name_map = {}
     items = [
         (name_map.get(code, code), value, share)
         for code, value, share in rankings
@@ -966,12 +1013,14 @@ if oldal == "Áttekintés":
     )
 
     overview_data = prepare_overview_data(
-        df_idoszak,
+        df,
         lambda month: honapbol_idoszak(month, bontas),
+        row_mask=period_mask,
     )
     overview_kpi = kpi_ertekek(
         overview_data,
-        df[df["product"] != "TOTAL"],
+        df,
+        yoy_mask=df["product"] != "TOTAL",
     )
     k1, k2, k3 = st.columns(3, gap="large")
     with k1:
@@ -1085,16 +1134,16 @@ elif oldal == "Földrajzi bontás":
         st.warning("Válasszon legalább egy országot vagy országcsoportot.")
         st.stop()
 
-    df_geo = df_idoszak[(df_idoszak["partner"].isin(partner_hal)) & (df_idoszak["product"] != "TOTAL")].copy()
+    df_geo = period_data_from_master(
+        df,
+        period_mask,
+        period_lookup,
+        product_level,
+        partner_codes=partner_hal,
+    )
     df_geo["csoport"] = df_geo["termekkategoria"]
-    kpi_df = df_idoszak[
-        df_idoszak["partner"].isin(partner_hal)
-        & (df_idoszak["product"] != "TOTAL")
-    ]
-    kpi_yoy_df = df[
-        df["partner"].isin(partner_hal) & (df["product"] != "TOTAL")
-    ]
-    kpi = kpi_ertekek(kpi_df, kpi_yoy_df)
+    kpi_yoy_mask = df["partner"].isin(partner_hal) & (df["product"] != "TOTAL")
+    kpi = kpi_ertekek(df_geo, df, yoy_mask=kpi_yoy_mask)
 
     # KPI sor
     c1, c2, c3 = st.columns(3, gap="large")
@@ -1210,15 +1259,16 @@ elif oldal == "Termékbontás":
         st.stop()
 
     termek_hal = product_codes_for_categories(product_level, kivalasztott_termek)
-    df_term = df_idoszak[
-        df_idoszak["product"].isin(termek_hal)
-        & (df_idoszak["product"] != "TOTAL")
-    ].copy()
+    df_term = period_data_from_master(
+        df,
+        period_mask,
+        period_lookup,
+        product_level,
+        product_codes=termek_hal,
+    )
     df_term["csoport"] = df_term["partner"].map(MEGJELENITESI_NEVEK).fillna(df_term["partner"])
-    kpi_yoy_df = df[
-        df["product"].isin(termek_hal) & (df["product"] != "TOTAL")
-    ]
-    kpi = kpi_ertekek(df_term, kpi_yoy_df)
+    kpi_yoy_mask = df["product"].isin(termek_hal) & (df["product"] != "TOTAL")
+    kpi = kpi_ertekek(df_term, df, yoy_mask=kpi_yoy_mask)
 
     c1, c2, c3 = st.columns(3, gap="large")
     vilag_kiv = vilag_ertek(legfrissebb_idoszak, 2)
@@ -1399,22 +1449,26 @@ elif oldal == "Összehasonlítás":
             if compare_b in AGGREGATES
             else {partner_code_by_name[compare_b]}
         )
-        comparison_a_data = df_idoszak[
-            df_idoszak["partner"].isin(comparison_partners_a)
-            & (df_idoszak["product"] != "TOTAL")
-        ].copy()
-        comparison_b_data = df_idoszak[
-            df_idoszak["partner"].isin(comparison_partners_b)
-            & (df_idoszak["product"] != "TOTAL")
-        ].copy()
-        comparison_yoy_a_data = df[
-            df["partner"].isin(comparison_partners_a)
-            & (df["product"] != "TOTAL")
-        ]
-        comparison_yoy_b_data = df[
-            df["partner"].isin(comparison_partners_b)
-            & (df["product"] != "TOTAL")
-        ]
+        comparison_a_data = period_data_from_master(
+            df,
+            period_mask,
+            period_lookup,
+            product_level,
+            partner_codes=comparison_partners_a,
+        )
+        comparison_b_data = period_data_from_master(
+            df,
+            period_mask,
+            period_lookup,
+            product_level,
+            partner_codes=comparison_partners_b,
+        )
+        comparison_yoy_a_mask = (
+            df["partner"].isin(comparison_partners_a) & (df["product"] != "TOTAL")
+        )
+        comparison_yoy_b_mask = (
+            df["partner"].isin(comparison_partners_b) & (df["product"] != "TOTAL")
+        )
         for comparison_data in (comparison_a_data, comparison_b_data):
             comparison_data["comparison_group"] = comparison_data[
                 "termekkategoria"
@@ -1422,28 +1476,40 @@ elif oldal == "Összehasonlítás":
     else:
         codes_a = product_codes_for_categories(product_level, [compare_a])
         codes_b = product_codes_for_categories(product_level, [compare_b])
-        comparison_a_data = df_idoszak[
-            df_idoszak["product"].isin(codes_a)
-            & (df_idoszak["product"] != "TOTAL")
-        ].copy()
-        comparison_b_data = df_idoszak[
-            df_idoszak["product"].isin(codes_b)
-            & (df_idoszak["product"] != "TOTAL")
-        ].copy()
-        comparison_yoy_a_data = df[
+        comparison_a_data = period_data_from_master(
+            df,
+            period_mask,
+            period_lookup,
+            product_level,
+            product_codes=codes_a,
+        )
+        comparison_b_data = period_data_from_master(
+            df,
+            period_mask,
+            period_lookup,
+            product_level,
+            product_codes=codes_b,
+        )
+        comparison_yoy_a_mask = (
             df["product"].isin(codes_a) & (df["product"] != "TOTAL")
-        ]
-        comparison_yoy_b_data = df[
+        )
+        comparison_yoy_b_mask = (
             df["product"].isin(codes_b) & (df["product"] != "TOTAL")
-        ]
+        )
         for comparison_data in (comparison_a_data, comparison_b_data):
             comparison_data["comparison_group"] = comparison_data["partner"].map(
                 COUNTRY_NAMES
             ).fillna(comparison_data["partner"])
 
     comparison_kpis = (
-        (compare_a, kpi_ertekek(comparison_a_data, comparison_yoy_a_data)),
-        (compare_b, kpi_ertekek(comparison_b_data, comparison_yoy_b_data)),
+        (
+            compare_a,
+            kpi_ertekek(comparison_a_data, df, yoy_mask=comparison_yoy_a_mask),
+        ),
+        (
+            compare_b,
+            kpi_ertekek(comparison_b_data, df, yoy_mask=comparison_yoy_b_mask),
+        ),
     )
     comparison_kpi_cards = []
     for name, kpi in comparison_kpis:
@@ -1642,10 +1708,14 @@ elif oldal == "Lekérdezés":
         st.warning("Válasszon legalább egy országot és egy termékkategóriát.")
         st.stop()
 
-    df_q = df_idoszak[
-        (df_idoszak["partner"].isin(partner_hal))
-        & (df_idoszak["product"].isin(termek_hal))
-    ].copy()
+    df_q = period_data_from_master(
+        df,
+        period_mask,
+        period_lookup,
+        product_level,
+        partner_codes=partner_hal,
+        product_codes=termek_hal,
+    )
     # Pivot forgalom szerint
     piv = df_q.pivot_table(index=["idoszak", "partner", "termekkategoria"], columns="flow", values="value_eur", aggfunc="sum", fill_value=0).reset_index()
     for col in [1, 2]:
@@ -1653,19 +1723,43 @@ elif oldal == "Lekérdezés":
             piv[col] = 0
     piv["egyenleg"] = piv[2] - piv[1]
 
-    sorok = []
-    for _, r in piv.iterrows():
-        alap = {"Időszak": idoszak_cimke(r["idoszak"], bontas), "_idoszak_kod": r["idoszak"], "Ország": MEGJELENITESI_NEVEK.get(r["partner"], r["partner"]), "Termékkategória": r["termekkategoria"]}
-        if q_forgalom == "Kivitel":
-            sorok.append({**alap, "Forgalom": "Kivitel", "Érték": r[2]})
-        elif q_forgalom == "Behozatal":
-            sorok.append({**alap, "Forgalom": "Behozatal", "Érték": r[1]})
-        elif q_forgalom == "Egyenleg":
-            sorok.append({**alap, "Forgalom": "Egyenleg", "Érték": r["egyenleg"]})
-        else:
-            sorok.append({**alap, "Forgalom": "Kivitel", "Érték": r[2]})
-            sorok.append({**alap, "Forgalom": "Behozatal", "Érték": r[1]})
-    tablazat = pd.DataFrame(sorok)
+    period_labels = {
+        period: idoszak_cimke(period, bontas)
+        for period in idoszakok
+    }
+    query_rows = pd.DataFrame(
+        {
+            "Időszak": piv["idoszak"].map(period_labels),
+            "Ország": piv["partner"].map(MEGJELENITESI_NEVEK).fillna(
+                piv["partner"]
+            ),
+            "Termékkategória": piv["termekkategoria"],
+        }
+    )
+    if q_forgalom == "Kivitel és behozatal":
+        tablazat = pd.concat(
+            [
+                query_rows.assign(
+                    Forgalom="Kivitel",
+                    Érték=piv[2].to_numpy(),
+                ),
+                query_rows.assign(
+                    Forgalom="Behozatal",
+                    Érték=piv[1].to_numpy(),
+                ),
+            ],
+            ignore_index=True,
+        )
+    else:
+        value_column = {
+            "Kivitel": 2,
+            "Behozatal": 1,
+            "Egyenleg": "egyenleg",
+        }[q_forgalom]
+        tablazat = query_rows.assign(
+            Forgalom=q_forgalom,
+            Érték=piv[value_column].to_numpy(),
+        )
     if tablazat.empty:
         st.warning("Nincs adat a kiválasztott szűrőkre.")
         st.stop()
@@ -1673,24 +1767,17 @@ elif oldal == "Lekérdezés":
     # Lekérdezés oldal: mindig Mrd €-ban, a globális Megjelenítés beállítástól függetlenül.
     # A %-os megjelenítés csak a bontási és összehasonlító oldalakon alkalmazott.
     tablazat["Érték (Mrd €)"] = tablazat["Érték"] / 1_000_000_000
-    tablazat = tablazat.drop(columns=["Érték", "_idoszak_kod"], errors="ignore")
+    tablazat = tablazat.drop(columns=["Érték"])
     st.markdown(f"Találatok száma: {len(tablazat)} sor")
     st.dataframe(tablazat, width='content', height=520)
-    letoltheto = tablazat
-
-    if len(letoltheto) > 1000000:
-        st.warning("A táblázat túl nagy a letöltéshez. Szűkítse a kiválasztást.")
-    else:
-        buf = io.BytesIO()
-        with pd.ExcelWriter(buf, engine="openpyxl") as writer:
-            letoltheto.to_excel(writer, index=False, sheet_name="Adatok")
-        st.download_button(
-            "Letöltés Excel fájlként",
-            data=buf.getvalue(),
-            file_name="magyar_kulkereskedelem_lekerdezes.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            help="A fenti szűréseknek megfelelő táblázat letöltése Excel-fájlként. Az értékek milliárd euróban (Mrd €) szerepelnek, kerekítés nélkül.",
-        )
+    st.download_button(
+        "Letöltés Excel fájlként",
+        data=lambda: excel_fajl_adatok(tablazat),
+        file_name="magyar_kulkereskedelem_lekerdezes.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        on_click="ignore",
+        help="A fenti szűréseknek megfelelő táblázat letöltése Excel-fájlként. Az értékek milliárd euróban (Mrd €) szerepelnek, kerekítés nélkül.",
+    )
 
 else:
     st.markdown('<div class="szakasz-cim">Termékcsoportok kategorizálása</div>', unsafe_allow_html=True)
