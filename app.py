@@ -57,8 +57,8 @@ def viridis_szinek(n):
     return szinek
 
 
-# Match the 5-color pie palette; its first three colors are purple, blue, and teal.
-OVERVIEW_VIRIDIS = viridis_szinek(5)
+# Match the 5-color Viridis palette while avoiding adjacent dark colors in time series.
+OVERVIEW_VIRIDIS = viridis_szinek(10)
 OVERVIEW_CHART_HEIGHT = 420
 BREAKDOWN_VIRIDIS = viridis_szinek(10)
 
@@ -102,6 +102,11 @@ st.markdown(
     .kpi-delta-neg {color: #B42318;}
     .kpi-delta-null {color: #5A6B7C;}
     .kpi-al {font-size: 12px; color: #8A9BAE;}
+    .kpi-kartya-compact {padding: 12px 10px 10px;}
+    .kpi-kartya-compact .kpi-cim {font-size: 11px;}
+    .kpi-kartya-compact .kpi-ertek {font-size: 20px;}
+    .kpi-kartya-compact .kpi-delta {font-size: 11px;}
+    .sidebar-data-note {font-size: 10px !important; color: #808080; margin: -8px 0 0 0;}
     .lista-kartya {background: #FFFFFF; border: 1px solid #E3E8EE; border-radius: 14px; padding: 14px 16px;}
     .lista-cim {font-size: 13px; font-weight: 700; color: #0B2C4A; margin-bottom: 8px;}
     .lista-sor {display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; border-bottom: 1px dashed #EEF1F4;}
@@ -201,8 +206,9 @@ def idoszak_cimke(időszak: str, bontas: str) -> str:
 
 
 # ---------- Adatbetoltes ----------
-@st.cache_data(show_spinner=False)
+@st.cache_resource(show_spinner=False)
 def adat_betoltes():
+    """Load the shared source frame; downstream code must treat it as immutable."""
     if not os.path.exists(DATA_PATH):
         return None, []
     df = pd.read_parquet(DATA_PATH, columns=["month", "partner", "product", "flow", "value_eur"])
@@ -333,7 +339,7 @@ with st.sidebar:
         TAXONOMY_LEVELS,
         index=1,
         key="product_level",
-        help="A kiválasztott termékkategorizálást minden oldalon alkalmazza. A középszint 28 HS-fejezetcsoportot, a felső szint 13 tágabb csoportot, a részletes szint az eredeti HS2-fejezeteket mutatja.",
+        help="A kiválasztott termékkategorizálást minden oldalon alkalmazza. A részletes szint az eredeti HS2-fejezeteket, a középszint 26 HS-fejezetcsoportot mutatja.",
     )
     n_kategoria = st.selectbox(
         "Megjelenített kategóriák száma",
@@ -344,7 +350,11 @@ with st.sidebar:
     )
     st.markdown("---")
     st.caption(f"Elérhető időtartam: {honapok[0]} - {honapok[-1]}")
-    st.caption("Forrás: Eurostat COMEXT. Az adatok nem számottevő mértékben eltérhetnek a KSH által közölt adatoktól.")
+    st.caption("Forrás: Eurostat COMEXT*")
+    st.markdown(
+        '<p class="sidebar-data-note">*Az adatok nem számottevő mértékben eltérhetnek a KSH által közölt adatoktól.</p>',
+        unsafe_allow_html=True,
+    )
 
 # Szűrt időszakok hónapjai
 valasztott_honapok = [
@@ -416,7 +426,16 @@ def kpi_ertekek(df_szurt, df_yoy):
     }
 
 
-def kpi_kartya(cim, ertek, delta_szoveg, delta_ert, al_szoveg, szazalekos, vilag_nevezo=None):
+def kpi_kartya(
+    cim,
+    ertek,
+    delta_szoveg,
+    delta_ert,
+    al_szoveg,
+    szazalekos,
+    vilag_nevezo=None,
+    compact=False,
+):
     if szazalekos and vilag_nevezo not in (None, 0):
         fo = fmt_szazalek(ertek / vilag_nevezo * 100)
     else:
@@ -426,7 +445,7 @@ def kpi_kartya(cim, ertek, delta_szoveg, delta_ert, al_szoveg, szazalekos, vilag
     else:
         delta_html = f'<div class="kpi-delta {delta_osztaly(delta_ert)}">{delta_szoveg}</div>'
     st.markdown(
-        f'<div class="kpi-kartya"><div class="kpi-cim">{cim}</div><div class="kpi-ertek">{fo}</div>{delta_html}<div class="kpi-al">{al_szoveg}</div></div>',
+        f'<div class="kpi-kartya{" kpi-kartya-compact" if compact else ""}"><div class="kpi-cim">{cim}</div><div class="kpi-ertek">{fo}</div>{delta_html}<div class="kpi-al">{al_szoveg}</div></div>',
         unsafe_allow_html=True,
     )
 
@@ -802,7 +821,7 @@ def overview_trade_chart(data, periods, bontas):
     exports = flow_totals[2].astype(float)
     balance = exports - imports
     labels = [overview_period_label(period, bontas) for period in periods]
-    colors = OVERVIEW_VIRIDIS[:3]
+    colors = [OVERVIEW_VIRIDIS[0], OVERVIEW_VIRIDIS[6], OVERVIEW_VIRIDIS[4]]
 
     fig = make_subplots(specs=[[{"secondary_y": True}]])
     fig.add_trace(
@@ -883,7 +902,7 @@ def overview_trade_chart(data, periods, bontas):
 
 def overview_balance_chart(data, periods, bontas):
     labels = [overview_period_label(period, bontas) for period in periods]
-    colors = OVERVIEW_VIRIDIS[:2]
+    colors = [OVERVIEW_VIRIDIS[0], OVERVIEW_VIRIDIS[6]]
     fig = go.Figure()
     balances = []
     for zone, color in zip(["EU-n belüli", "EU-n kívüli"], colors):
@@ -1291,7 +1310,7 @@ elif oldal == "Összehasonlítás":
         on_change=persist_page_widget_state,
     )
     if compare_mode == "Országokat":
-        partner_options = sorted(
+        partner_options = selectable_aggregate_names() + sorted(
             [COUNTRY_NAMES[code] for code in COUNTRY_NAMES if code != "HU"]
         )
         partner_code_by_name = {
@@ -1370,14 +1389,32 @@ elif oldal == "Összehasonlítás":
         st.stop()
 
     if compare_mode == "Országokat":
+        comparison_partners_a = (
+            set(AGGREGATES[compare_a])
+            if compare_a in AGGREGATES
+            else {partner_code_by_name[compare_a]}
+        )
+        comparison_partners_b = (
+            set(AGGREGATES[compare_b])
+            if compare_b in AGGREGATES
+            else {partner_code_by_name[compare_b]}
+        )
         comparison_a_data = df_idoszak[
-            (df_idoszak["partner"] == partner_code_by_name[compare_a])
+            df_idoszak["partner"].isin(comparison_partners_a)
             & (df_idoszak["product"] != "TOTAL")
         ].copy()
         comparison_b_data = df_idoszak[
-            (df_idoszak["partner"] == partner_code_by_name[compare_b])
+            df_idoszak["partner"].isin(comparison_partners_b)
             & (df_idoszak["product"] != "TOTAL")
         ].copy()
+        comparison_yoy_a_data = df[
+            df["partner"].isin(comparison_partners_a)
+            & (df["product"] != "TOTAL")
+        ]
+        comparison_yoy_b_data = df[
+            df["partner"].isin(comparison_partners_b)
+            & (df["product"] != "TOTAL")
+        ]
         for comparison_data in (comparison_a_data, comparison_b_data):
             comparison_data["comparison_group"] = comparison_data[
                 "termekkategoria"
@@ -1393,10 +1430,69 @@ elif oldal == "Összehasonlítás":
             df_idoszak["product"].isin(codes_b)
             & (df_idoszak["product"] != "TOTAL")
         ].copy()
+        comparison_yoy_a_data = df[
+            df["product"].isin(codes_a) & (df["product"] != "TOTAL")
+        ]
+        comparison_yoy_b_data = df[
+            df["product"].isin(codes_b) & (df["product"] != "TOTAL")
+        ]
         for comparison_data in (comparison_a_data, comparison_b_data):
             comparison_data["comparison_group"] = comparison_data["partner"].map(
                 COUNTRY_NAMES
             ).fillna(comparison_data["partner"])
+
+    comparison_kpis = (
+        (compare_a, kpi_ertekek(comparison_a_data, comparison_yoy_a_data)),
+        (compare_b, kpi_ertekek(comparison_b_data, comparison_yoy_b_data)),
+    )
+    comparison_kpi_cards = []
+    for name, kpi in comparison_kpis:
+        comparison_kpi_cards.extend(
+            [
+                (
+                    f"Hazai kivitel ({name})",
+                    kpi["kivitel"],
+                    f"{fmt_delta_szazalek(kpi['kivitel_delta'])} év/év",
+                    kpi["kivitel_delta"],
+                    True,
+                    vilag_ertek(legfrissebb_idoszak, 2),
+                ),
+                (
+                    f"Hazai behozatal ({name})",
+                    kpi["behozatal"],
+                    f"{fmt_delta_szazalek(kpi['behozatal_delta'])} év/év",
+                    kpi["behozatal_delta"],
+                    True,
+                    vilag_ertek(legfrissebb_idoszak, 1),
+                ),
+                (
+                    f"Hazai egyenleg ({name})",
+                    kpi["egyenleg"],
+                    f"Változás: {fmt_eur(kpi['egyenleg_valtozas'])} év/év",
+                    0
+                    if kpi["egyenleg_valtozas"] == 0
+                    else (1 if kpi["egyenleg_valtozas"] > 0 else -1),
+                    False,
+                    None,
+                ),
+            ]
+        )
+    st.markdown('<div class="szakasz-cim">Legutóbbi időszak mutatói</div>', unsafe_allow_html=True)
+    comparison_kpi_columns = st.columns(6, gap="small")
+    for column, (title, value, delta_text, delta_value, percentage, denominator) in zip(
+        comparison_kpi_columns, comparison_kpi_cards
+    ):
+        with column:
+            kpi_kartya(
+                title,
+                value,
+                delta_text,
+                delta_value,
+                idoszak_cimke(legfrissebb_idoszak, bontas),
+                szazalekos and percentage,
+                denominator,
+                compact=True,
+            )
 
     st.markdown('<div class="szakasz-cim">Top kategóriák</div>', unsafe_allow_html=True)
     export_kpi_a, export_kpi_b = st.columns(2, gap="large")
@@ -1441,14 +1537,14 @@ elif oldal == "Összehasonlítás":
     with export_a:
         comparison_breakdown_panel(
             comparison_a_data, 2, group_column, n_kategoria,
-            f"Hazai kivitel termékösszetétele {compare_a} felé" if compare_mode == "Országokat" else f"Hazai {compare_a.lower()} kivitelének országösszetétele",
+            f"Hazai kivitel termékösszetétele {compare_a} felé" if compare_mode == "Országokat" else f"{compare_a[0].upper() + compare_a[1:].lower()} hazai kivitelének országösszetétele",
             "comparison-export-a",
             idoszakok, bontas, szazalekos,
         )
     with export_b:
         comparison_breakdown_panel(
             comparison_b_data, 2, group_column, n_kategoria,
-            f"Hazai kivitel termékösszetétele {compare_b} felé" if compare_mode == "Országokat" else f"Hazai {compare_b.lower()} kivitelének országösszetétele",
+            f"Hazai kivitel termékösszetétele {compare_b} felé" if compare_mode == "Országokat" else f"{compare_b[0].upper() + compare_b[1:].lower()} hazai kivitelének országösszetétele",
             "comparison-export-b",
             idoszakok, bontas, szazalekos,
         )
@@ -1458,14 +1554,14 @@ elif oldal == "Összehasonlítás":
     with import_a:
         comparison_breakdown_panel(
             comparison_a_data, 1, group_column, n_kategoria,
-            f"Hazai behozatal termékösszetétele {compare_a} felől" if compare_mode == "Országokat" else f"Hazai {compare_a.lower()} behozatalának országösszetétele",
+            f"Hazai behozatal termékösszetétele {compare_a} felől" if compare_mode == "Országokat" else f"{compare_a[0].upper() + compare_a[1:].lower()} hazai behozatalának országösszetétele",
             "comparison-import-a",
             idoszakok, bontas, szazalekos,
         )
     with import_b:
         comparison_breakdown_panel(
             comparison_b_data, 1, group_column, n_kategoria,
-            f"Hazai behozatal termékösszetétele {compare_b} felől" if compare_mode == "Országokat" else f"Hazai {compare_b.lower()} behozatalának országösszetétele",
+            f"Hazai behozatal termékösszetétele {compare_b} felől" if compare_mode == "Országokat" else f"{compare_b[0].upper() + compare_b[1:].lower()} hazai behozatalának országösszetétele",
             "comparison-import-b",
             idoszakok, bontas, szazalekos,
         )
@@ -1598,7 +1694,6 @@ elif oldal == "Lekérdezés":
 
 else:
     st.markdown('<div class="szakasz-cim">Termékcsoportok kategorizálása</div>', unsafe_allow_html=True)
-    top_level_names = product_category_names("Felső szint")
     middle_level_names = product_category_names("Középszint")
     detailed_names = product_category_names("Részletes (HS2)")
     codes = sorted(detailed_names, key=int)
@@ -1608,16 +1703,14 @@ else:
                 "HS2-kód": code,
                 "Részletes kategória": detailed_names[code],
                 "Jellemző termékpéldák": HS2_PRODUCT_EXAMPLES[code],
-                "Középszintű kategória": middle_level_names.get(code, "—"),
-                "Felső szintű kategória": top_level_names.get(code, "—"),
+                "Áttekintő kategória": middle_level_names.get(code, "—"),
             }
             for code in codes
         ]
     )
     st.markdown(
         f'<div class="leiras">A táblázat az alkalmazásban definiált teljes termékkategorizálást mutatja: '
-        f'{len(product_categories("Felső szint"))} felső szintű kategória, '
-        f'{len(product_categories("Középszint"))} középszintű kategória és '
+        f'{len(product_categories("Középszint"))} áttekintő kategória és '
         f'{len(detailed_names)} részletes HS2-kód. A termékpéldák szemléltető jellegűek, nem teljes felsorolások.</div>',
         unsafe_allow_html=True,
     )

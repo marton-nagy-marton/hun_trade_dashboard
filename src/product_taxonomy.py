@@ -7,7 +7,7 @@ _SECOND_LEVEL_GROUPS = {
     "Növényi termékek": ("06", "07", "08", "09", "10", "11", "12", "13", "14"),
     "Zsírok és olajok": ("15",),
     "Feldolgozott élelmiszerek, italok és dohány": tuple(f"{code:02d}" for code in range(16, 25)),
-    "Ásványi termékek": ("25", "26", "27"),
+    "Ásványi termékek, tüzelőanyagok, áram": ("25", "26", "27"),
     "Vegyi termékek": tuple(f"{code:02d}" for code in range(28, 39)),
     "Műanyag- és gumiáruk": ("39", "40"),
     "Bőr-, szőrmeáruk és nyergek": ("41", "42", "43"),
@@ -31,52 +31,7 @@ _SECOND_LEVEL_GROUPS = {
     "Művészeti, bizalmas és egyéb termékadatok": ("00", "97", "99"),
 }
 
-_SECOND_TO_TOP = {
-    "Élő állatok, állati termékek": "Állati és növényi termékek",
-    "Növényi termékek": "Állati és növényi termékek",
-    "Zsírok és olajok": "Élelmiszerek, italok és dohány",
-    "Feldolgozott élelmiszerek, italok és dohány": "Élelmiszerek, italok és dohány",
-    "Ásványi termékek": "Ásványi termékek",
-    "Vegyi termékek": "Vegyi, műanyag- és gumiáruk",
-    "Műanyag- és gumiáruk": "Vegyi, műanyag- és gumiáruk",
-    "Bőr-, szőrmeáruk és nyergek": "Bőr- és szőrmeáruk",
-    "Fa-, parafa- és szalmaáruk": "Fa-, papír- és nyomdaipari termékek",
-    "Papíripari termékek és nyomtatványok": "Fa-, papír- és nyomdaipari termékek",
-    "Textilanyagok": "Textil- és ruházati termékek",
-    "Ruházat és kész textiláruk": "Textil- és ruházati termékek",
-    "Lábbeli, fejfedők és tolláruk": "Lábbeli és kapcsolódó áruk",
-    "Kő-, üveg- és kerámiatermékek": "Kő-, üveg- és kerámiatermékek",
-    "Nemesfémek és drágakövek": "Nemesfémek és drágakövek",
-    "Vas- és acéltermékek": "Fémek és fémáruk",
-    "Színesfémek": "Fémek és fémáruk",
-    "Fémáruk és szerszámok": "Fémek és fémáruk",
-    "Mechanikus és elektromos gépek, berendezések": "Gépek, közlekedési eszközök és műszerek",
-    "Vasúti és közúti járművek": "Gépek, közlekedési eszközök és műszerek",
-    "Légi járművek és hajók": "Gépek, közlekedési eszközök és műszerek",
-    "Optikai, mérő- és orvosi műszerek": "Gépek, közlekedési eszközök és műszerek",
-    "Órák és hangszerek": "Gépek, közlekedési eszközök és műszerek",
-    "Fegyverek és lőszerek": "Egyéb termékek",
-    "Bútorok, játékok és feldolgozott áruk": "Egyéb termékek",
-    "Művészeti, bizalmas és egyéb termékadatok": "Egyéb termékek",
-}
-
-_TOP_LEVEL_ORDER = (
-    "Állati és növényi termékek",
-    "Élelmiszerek, italok és dohány",
-    "Ásványi termékek",
-    "Vegyi, műanyag- és gumiáruk",
-    "Bőr- és szőrmeáruk",
-    "Fa-, papír- és nyomdaipari termékek",
-    "Textil- és ruházati termékek",
-    "Lábbeli és kapcsolódó áruk",
-    "Kő-, üveg- és kerámiatermékek",
-    "Nemesfémek és drágakövek",
-    "Fémek és fémáruk",
-    "Gépek, közlekedési eszközök és műszerek",
-    "Egyéb termékek",
-)
-
-TAXONOMY_LEVELS = ("Felső szint", "Középszint", "Részletes (HS2)")
+TAXONOMY_LEVELS = ("Középszint", "Részletes (HS2)")
 
 HS2_PRODUCT_EXAMPLES = {
     "00": "Bizalmasított áruk; a termékfajta nem nyilvános",
@@ -106,7 +61,7 @@ HS2_PRODUCT_EXAMPLES = {
     "24": "Dohánylevél; cigaretta; szivar; nikotintartalmú termék",
     "25": "Só; kén; cement; márvány; kavics",
     "26": "Vasérc; rézérc; kohósalak; hamu",
-    "27": "Szén; nyers kőolaj; földgáz; finomított üzemanyag",
+    "27": "Szén; nyers kőolaj; földgáz; finomított üzemanyag; elektromos áram",
     "28": "Oxigén; marónátron; ammónia; szervetlen sók",
     "29": "Metanol; etilén; ecetsav; szerves oldószerek",
     "30": "Gyógyszer; vakcina; kötszer; diagnosztikai reagens",
@@ -182,8 +137,6 @@ HS2_PRODUCT_EXAMPLES = {
 
 def product_categories(level):
     """Return display labels in the selected taxonomy level."""
-    if level == "Felső szint":
-        return list(_TOP_LEVEL_ORDER)
     if level == "Középszint":
         return list(_SECOND_LEVEL_GROUPS)
     if level == "Részletes (HS2)":
@@ -199,21 +152,10 @@ def product_category_names(level):
         return {code: name for code, name in HS2_NAMES.items() if code != "TOTAL"}
 
     names = {}
-    groups = _SECOND_LEVEL_GROUPS
-    if level == "Felső szint":
-        groups = {
-            top: tuple(
-                code
-                for second, codes in _SECOND_LEVEL_GROUPS.items()
-                if _SECOND_TO_TOP[second] == top
-                for code in codes
-            )
-            for top in _TOP_LEVEL_ORDER
-        }
-    elif level != "Középszint":
+    if level != "Középszint":
         raise ValueError(f"Unknown product taxonomy level: {level}")
 
-    for label, codes in groups.items():
+    for label, codes in _SECOND_LEVEL_GROUPS.items():
         names.update({code: label for code in codes})
     return names
 

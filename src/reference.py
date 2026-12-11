@@ -173,7 +173,7 @@ HS2_NAMES = {
     "20": "Zöldség-, gyümölcskészítmények", "21": "Különféle élelmiszerek",
     "22": "Italok, szesz, ecet", "23": "Élelmiszeripari melléktermékek",
     "24": "Dohány", "25": "Só, kén, kövek, cement",
-    "26": "Ércek, salak, hamu", "27": "Ásványi tüzelőanyagok, olajok",
+    "26": "Ércek, salak, hamu", "27": "Ásványi tüzelőanyagok, olajok, áram",
     "28": "Szervetlen vegyi anyagok", "29": "Szerves vegyi anyagok",
     "30": "Gyógyszeripari termékek", "31": "Trágyázószerek",
     "32": "Cserző-, színezőanyagok", "33": "Illóolajok, illatszerek",

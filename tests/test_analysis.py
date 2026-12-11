@@ -115,12 +115,14 @@ class AnalysisInputTests(unittest.TestCase):
 
     def test_taxonomy_levels_cover_all_detailed_hs2_codes(self):
         detailed_codes = set(HS2_NAMES) - {"TOTAL"}
-        self.assertEqual(len(product_categories("Felső szint")), 13)
-        self.assertEqual(len(product_categories("Középszint")), 28)
+        self.assertEqual(TAXONOMY_LEVELS, ("Középszint", "Részletes (HS2)"))
+        self.assertEqual(len(product_categories("Középszint")), 26)
         self.assertEqual(
             product_categories("Részletes (HS2)")[:2],
             [HS2_NAMES["01"], HS2_NAMES["02"]],
         )
+        with self.assertRaisesRegex(ValueError, "Felső szint"):
+            product_categories("Felső szint")
         for level in TAXONOMY_LEVELS:
             names = product_category_names(level)
             self.assertEqual(set(names), detailed_codes)
@@ -130,11 +132,11 @@ class AnalysisInputTests(unittest.TestCase):
             )
 
         rows = pd.DataFrame({"product": ["01", "02", "87"]})
-        mapped = map_product_categories(rows, "Felső szint")
+        mapped = map_product_categories(rows, "Középszint")
         self.assertEqual(
             mapped["termekkategoria"].tolist(),
-            ["Állati és növényi termékek"] * 2
-            + ["Gépek, közlekedési eszközök és műszerek"],
+            ["Élő állatok, állati termékek"] * 2
+            + ["Vasúti és közúti járművek"],
         )
 
 
