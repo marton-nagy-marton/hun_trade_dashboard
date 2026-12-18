@@ -1,4 +1,4 @@
-"""Egyszeri teljes letoltés: HU havi kivitel/behozatal, nyers partnerkodok, HS2+00+TOTAL.
+"""Egyszeri teljes letoltés: HU havi kivitel/behozatal, nyers partnerkodok, HS2+TOTAL.
 2010-01-tol a legfrissebb honapig. Kimenet: egyetlen Parquet fajl.
 Darabolas: partnerenkent x 24 honapos ablakonkent. Checkpoint-tel ujraindithato.
 """

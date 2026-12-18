@@ -144,20 +144,20 @@ SPECIAL_PARTNER_NAMES = {
 # Minden, amit a COMEXT-bol le kell kerni: orszagok + kulonleges kodok.
 FETCH_PARTNER_CODES = list(PARTNER_CODES) + list(SPECIAL_PARTNER_CODES)
 
-# Special-code EU assignment: QR/QV/QY are explicitly intra-EU,
-# QS/QW/QZ explicitly extra-EU, QP/QQ/QU/QX extra-EU zone.  They are
-# part of the COMEXT world total (confidential/unspecified parking
-# codes), so totals, EU/non-EU and the continent residual include
-# them; only country rankings exclude them.
+# Dashboard universe (KSH-comparable): special partner codes are
+# excluded from every dashboard total, aggregate and ranking.  They
+# remain in FETCH_PARTNER_CODES / the raw parquet only so the update
+# can validate fetched months against the COMEXT WORLD total, which
+# includes confidential/unspecified trade.  "Világ összesen" below is
+# therefore the regular-partner total, not the COMEXT WORLD total.
 EU_SPECIAL_PARTNER_CODES = ["QR", "QV", "QY"]
 NON_EU_SPECIAL_PARTNER_CODES = ["QP", "QQ", "QS", "QU", "QW", "QX", "QZ"]
 
 AGGREGATES = {
-    "Világ összesen": list(PARTNER_CODES) + list(SPECIAL_PARTNER_CODES),
-    "Európai Unió": list(EU_MEMBERS_HU_NELKUL) + list(EU_SPECIAL_PARTNER_CODES),
-    "EU-n kívüli országok": [c for c in FETCH_PARTNER_CODES
-                             if c not in EU_MEMBERS_HU_NELKUL
-                             and c not in EU_SPECIAL_PARTNER_CODES],
+    "Világ összesen": list(PARTNER_CODES),
+    "Európai Unió": list(EU_MEMBERS_HU_NELKUL),
+    "EU-n kívüli országok": [c for c in PARTNER_CODES
+                             if c not in EU_MEMBERS_HU_NELKUL],
     "V4": list(V4_HU_NELKUL),
     "Szomszédos országok": list(SZOMSZEDOK),
     "Európa": list(CONTINENT_MEMBERS["Európa"]),
@@ -166,14 +166,13 @@ AGGREGATES = {
     "Észak-Amerika": list(CONTINENT_MEMBERS["Észak-Amerika"]),
     "Dél-Amerika": list(CONTINENT_MEMBERS["Dél-Amerika"]),
     "Óceánia": list(CONTINENT_MEMBERS["Óceánia"]),
-    "Különleges partnerkódok": list(SPECIAL_PARTNER_CODES),
-    # Continents (countries only) + this residual = Világ összesen.
-    "Egyéb és nem részletezett országok": list(SPECIAL_PARTNER_CODES),
 }
 
-# HS2 fejezetek es a COMEXT bizalmas partneradat-osszesito kodja.
+# HS2/KN2 chapters in the KSH dashboard data: 01-97 and 99 (97
+# chapters; 77/98 do not exist).  COMEXT product "00" (confidential
+# partner aggregate) is not in the KSH data and is excluded from the
+# dashboard and from fetching.
 HS2_NAMES = {
-    "00": "Bizalmas partneradatok összesen",
     "01": "Élő állatok", "02": "Hús és húsrészek", "03": "Halak, rákfélék",
     "04": "Tejtermékek, tojás, méz", "05": "Más állati termékek",
     "06": "Élő növények", "07": "Zöldségfélék", "08": "Gyümölcs, diófélék",
@@ -223,4 +222,6 @@ HS2_NAMES = {
 }
 
 HS2_CODES = [f"{i:02d}" for i in range(1, 100) if i not in (77, 98)]
-PRODUCT_CODES = ["TOTAL", "00"] + HS2_CODES
+KSH_CHAPTER_CODES = list(HS2_CODES)
+EXCLUDED_PRODUCT_CODES = ["00"]
+PRODUCT_CODES = ["TOTAL"] + HS2_CODES

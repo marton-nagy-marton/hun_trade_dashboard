@@ -19,6 +19,7 @@ class OverviewTests(unittest.TestCase):
             ("2014-01", "YT", "01"),
             ("2025-01", "QR", "01"),
             ("2025-01", "QW", "01"),
+            ("2025-01", "DE", "00"),
             ("2025-01", "DE", "TOTAL"),
         ]
         df = pd.DataFrame(rows, columns=["month", "partner", "product"])
@@ -35,14 +36,10 @@ class OverviewTests(unittest.TestCase):
         self.assertEqual(zones["BL2013-01"], "EU-n kívüli")
         self.assertEqual(zones["YT2013-12"], "EU-n kívüli")
         self.assertEqual(zones["YT2014-01"], "EU-n kívüli")
-        self.assertEqual(zones["QR2025-01"], "EU-n belüli")
-        self.assertEqual(zones["QW2025-01"], "EU-n kívüli")
-        self.assertTrue(
-            set(df["partner"]).issubset(
-                set(AGGREGATES["Európai Unió"])
-                | set(AGGREGATES["EU-n kívüli országok"])
-            )
-        )
+        # Special partners and non-KSH product "00" are excluded.
+        self.assertNotIn("QR", result["partner"].tolist())
+        self.assertNotIn("QW", result["partner"].tolist())
+        self.assertNotIn("00", result["product"].tolist())
 
     def test_prepare_overview_data_reports_partner_codes_missing_from_aggregates(self):
         df = pd.DataFrame(

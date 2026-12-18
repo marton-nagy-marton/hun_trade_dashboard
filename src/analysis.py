@@ -2,9 +2,10 @@
 
 import pandas as pd
 
-from src.reference import AGGREGATES, SPECIAL_PARTNER_CODES
+from src.reference import AGGREGATES, KSH_CHAPTER_CODES, SPECIAL_PARTNER_CODES
 
 _SPECIAL_PARTNER_CODE_SET = set(SPECIAL_PARTNER_CODES)
+_CHAPTER_CODE_SET = set(KSH_CHAPTER_CODES)
 
 
 def exclude_special_partners(df: pd.DataFrame) -> pd.DataFrame:
@@ -12,16 +13,21 @@ def exclude_special_partners(df: pd.DataFrame) -> pd.DataFrame:
     return df.loc[~df["partner"].isin(_SPECIAL_PARTNER_CODE_SET)].copy()
 
 
+def apply_dashboard_universe(df: pd.DataFrame) -> pd.DataFrame:
+    """KSH-comparable dashboard universe: regular partners only and
+    KSH chapters (01-97, 99) plus TOTAL; COMEXT product "00" and any
+    other non-KSH product code are dropped.  Totals are chapter sums
+    over regular partners, never the COMEXT WORLD total."""
+    keep = ~df["partner"].isin(_SPECIAL_PARTNER_CODE_SET) & df["product"].isin(
+        _CHAPTER_CODE_SET | {"TOTAL"}
+    )
+    return df.loc[keep].copy()
+
+
 def selectable_aggregate_names() -> list[str]:
-    """Aggregates offered in UI: regular groups plus the continent
-    residual (special codes), so continents + residual = world.
-    The duplicate all-special aggregate itself is not offered."""
-    return [
-        name
-        for name, partner_codes in AGGREGATES.items()
-        if name == "Egyéb és nem részletezett országok"
-        or not set(partner_codes).issubset(_SPECIAL_PARTNER_CODE_SET)
-    ]
+    """Aggregates offered in UI (regular partners only; special codes
+    are excluded from the dashboard universe)."""
+    return list(AGGREGATES)
 
 
 def same_months_previous_year(months):
@@ -50,12 +56,14 @@ def previous_year_flow_totals(
     return {flow: float(totals.get(flow, 0.0)) for flow in (1, 2)}
 
 
-def period_group_totals(df, period, flow, group_column, exclude_specials=False):
-    """Sum detailed records by group for one selected time period and flow."""
+def period_group_totals(df, period, flow, group_column, exclude_specials=True):
+    """Sum detailed (KSH-chapter) records by group for one period/flow.
+    Special partners are excluded by default so denominators match the
+    dashboard universe even on a raw frame."""
     selected = df.loc[
         (df["idoszak"] == period)
         & (df["flow"] == flow)
-        & (df["product"] != "TOTAL")
+        & df["product"].isin(_CHAPTER_CODE_SET)
     ]
     if exclude_specials and "partner" in selected.columns:
         selected = selected[~selected["partner"].isin(_SPECIAL_PARTNER_CODE_SET)]
@@ -66,16 +74,12 @@ def period_group_totals(df, period, flow, group_column, exclude_specials=False):
 
 
 def period_distribution(df, period, flow, group_column, limit):
-    """Return top groups and an optional remainder with shares of the period total."""
+    """Return top groups and an optional remainder with shares of the
+    regular-partner, KSH-chapter period total."""
     totals = period_group_totals(df, period, flow, group_column)
     positive = totals[totals > 0]
     denominator = float(positive.sum())
-    # Country rankings never rank special (confidential/unspecified)
-    # partner codes; they stay in the denominator and in "Egyéb".
-    rankable = positive
-    if group_column == "partner":
-        rankable = positive[~positive.index.isin(_SPECIAL_PARTNER_CODE_SET)]
-    top = rankable.head(limit)
+    top = positive.head(limit)
     items = [(str(label), float(value)) for label, value in top.items()]
     remainder = denominator - float(top.sum())
     if remainder > 0:

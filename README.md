@@ -2,14 +2,17 @@
 
 Forrás: Eurostat COMEXT, `DS-045409` — EU külkereskedelem 1988 óta HS2-4-6 és CN8 szerint.
 Riporter: `HU` (Magyarország). Nyers ország- és speciális partnerkódok, összesítő aggregátumok nélkül.
-Termékek: `TOTAL`, `00` (bizalmas partneradat-összesítés) és HS2 fejezetek
-(01–76, 78–97, 99). Időszak: 2010-01-tól a legfrissebb hónapig.
+Termékek: `TOTAL` és a KSH-adatokban szereplő HS2/KN2 fejezetek
+(01–76, 78–97, 99; 97 fejezet). A COMEXT `00` kód (bizalmas
+partneradat-összesítés) nem szerepel a KSH-adatokban, ezért a
+dashboardból és a letöltésből is ki van zárva. Időszak: 2010-01-tól
+a legfrissebb teljes hónapig.
 
 ## Miért HS2?
 
 A CN8-szintű teljes letöltés (kb. 10 000 termék × ~190 partner × 2 forgalom × ~190 hónap)
 több százmillió sor lenne, nem tárolható GitHubon és nem lekérdezhető gyorsan.
-A HS2- és `00`-szint (98 termékkód) ugyanazt a vezetői logikát adja, kb. 6–7 millió sorral,
+A HS2-szint (TOTAL + 97 fejezet) ugyanazt a vezetői logikát adja, kb. 6–7 millió sorral,
 egyetlen tömörített Parquet fájlban (~50–90 MB).
 
 Ha később CN8-ra van szükség, a `scripts/fetch_full.py` `--product-level` paramétere
@@ -110,22 +113,23 @@ kapcsolj Git LFS-re (`git lfs track "*.parquet"`).
 
 - Aggregátumok (EU, V4, szomszédok, kontinensek, világ) **a nyers partneradatokból**
   számítódnak, nem a COMEXT aggregátumaiból, így nincs dupla számolás.
-  A speciális partnerkódok (QP–QZ, bizalmas/meg nem nevezett forgalom) a
-  COMEXT világösszesen részei, ezért az összesenekben, az EU/EU-n kívüli
-  bontásban (QR/QV/QY EU-n belül, a többi EU-n kívül) és a kontinensek
-  „Egyéb és nem részletezett országok" maradékában szerepelnek:
-  EU + EU-n kívüli = világ, kontinensek + maradék = világ. Országrangsorokba
-  nem kerülnek be; ott az „Egyéb" tartalmazza őket, a részesedés nevezője
-  a teljes forgalom.
-- **Eltérés a KSH-adatoktól (módszertan, nem hiba):** a COMEXT-összesenek
-  2024–2026 teljes hónapjaiban kb. 1,3–2,1%-kal magasabbak a KSH
-  Statinfo-összeseneknél. Fő okok: a bizalmas partnerforgalom COMEXT-ben
-  QY/QZ parkolókódokon marad (2026-09: behozatal 0,30 Mrd €, kivitel
-  0,17 Mrd €), míg a KSH partnerhez rendeli; eltérő partnerfogalom
-  (származás/feladás), ami egyes importpartnereknél nagy (2026-09:
-  USA −80%, Vietnám +166% a KSH-hoz képest), termékszinten pl. a
-  30-as fejezet (gyógyszer) +14–19%; továbbá revíziós vintage-eltérések.
-  A dashboard ezért COMEXT-alapú összeseneket mutat, nem KSH-összeseneket.
+  A dashboard KSH-val összevethető univerzumot mutat: a speciális
+  partnerkódok (QP–QZ, bizalmas/meg nem nevezett forgalom) minden
+  összesenből, aggregátumból és rangsorból ki vannak zárva; a
+  „Világ összesen" a rendes partnerek fejezetösszege, nem a COMEXT
+  WORLD összesen. EU + EU-n kívüli = világ, kontinensek összege =
+  világ. A nyers Parquet a speciális kódokat csak a frissítés
+  teljességvalidálásához (COMEXT WORLD) őrzi meg.
+- **Eltérés a KSH-adatoktól (módszertan, nem hiba):** a speciális
+  partnerkódok kizárása után 2026 Q3-ban a dashboard behozatala
+  41,08 Mrd € (KSH: 41,34 Mrd €, −0,6%), kivitele 42,74 Mrd €
+  (KSH: 42,67 Mrd €, +0,2%). A maradék eltérés fő okai: eltérő
+  partnerfogalom (származás/feladás), ami egyes importpartnereknél
+  nagy, fejezetszintű lefedettségi különbségek (pl. 30-as fejezet
+  gyógyszer magasabb, 88-as alacsonyabb a COMEXT-ben), továbbá
+  revíziós vintage-eltérések. Teljes egyezés csak KSH-forrással vagy
+  a COMEXT-összesenek KSH-hoz skálázásával érhető el; utóbbit a
+  dashboard nem teszi.
 - Ha a felhasználó egy aggregátumot és annak egy tagországát is kiválasztja,
   a dashboard az **uniót** veszi, nem az összeget.
 - Az időbontás (havi / negyedéves / éves) határozza meg a választható kezdő és
@@ -134,7 +138,7 @@ kapcsolj Git LFS-re (`git lfs track "*.parquet"`).
   hónapjaiból számolódnak akkor is, ha azok kívül esnek a kijelölt tartományon.
 - Ha a kijelölt záró negyedév vagy év nem teljes, az alkalmazás figyelmeztet,
   és az értéket csak a rendelkezésre álló hónapok alapján számolja.
-- %-os nézetben a nevező mindig a teljes magyar forgalom (világösszesen)
+- %-os nézetben a nevező mindig a dashboard-univerzum teljes forgalma (rendes partnerek világösszesene)
   az adott időszakban és forgalomban.
 
 ## Diagramok

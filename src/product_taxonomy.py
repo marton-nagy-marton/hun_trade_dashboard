@@ -28,13 +28,12 @@ _SECOND_LEVEL_GROUPS = {
     "Órák és hangszerek": ("91", "92"),
     "Fegyverek és lőszerek": ("93",),
     "Bútorok, játékok és feldolgozott áruk": ("94", "95", "96"),
-    "Művészeti, bizalmas és egyéb termékadatok": ("00", "97", "99"),
+    "Művészeti és egyéb termékadatok": ("97", "99"),
 }
 
 TAXONOMY_LEVELS = ("Áttekintő szint", "Részletes (HS2)")
 
 HS2_PRODUCT_EXAMPLES = {
-    "00": "Bizalmasított áruk; a termékfajta nem nyilvános",
     "01": "Szarvasmarha; sertés; juh; élő baromfi",
     "02": "Marha- és sertéshús; baromfihús; bárányhús",
     "03": "Lazac; tőkehal; garnélarák; kagyló",
@@ -140,9 +139,7 @@ def product_categories(level):
     if level == "Áttekintő szint":
         return list(_SECOND_LEVEL_GROUPS)
     if level == "Részletes (HS2)":
-        codes = [code for code in HS2_NAMES if code not in {"00", "TOTAL"}]
-        codes.append("00")
-        return [HS2_NAMES[code] for code in codes]
+        return [HS2_NAMES[code] for code in HS2_NAMES if code != "TOTAL"]
     raise ValueError(f"Unknown product taxonomy level: {level}")
 
 

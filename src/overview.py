@@ -1,6 +1,6 @@
 """Data preparation helpers for the executive overview page."""
 
-from src.reference import AGGREGATES
+from src.reference import AGGREGATES, KSH_CHAPTER_CODES, SPECIAL_PARTNER_CODES
 
 _EU_PARTNERS = set(AGGREGATES["Európai Unió"])
 _NON_EU_PARTNERS = set(AGGREGATES["EU-n kívüli országok"])
@@ -12,7 +12,9 @@ _EU_ZONE_BY_PARTNER = {
 
 def prepare_overview_data(df, periodizer, row_mask=None):
     """Keep detailed rows and apply the current EU aggregates to each partner."""
-    detailed_rows = df["product"] != "TOTAL"
+    detailed_rows = df["product"].isin(KSH_CHAPTER_CODES) & ~df["partner"].isin(
+        SPECIAL_PARTNER_CODES
+    )
     if row_mask is not None:
         detailed_rows &= row_mask
     columns = [

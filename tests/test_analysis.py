@@ -90,17 +90,17 @@ class AnalysisInputTests(unittest.TestCase):
         self.assertEqual(result["value_eur"].sum(), 100.0)
         self.assertEqual(source["value_eur"].sum(), 175.0)
 
-    def test_special_only_aggregate_is_not_selectable_but_fetch_codes_remain(self):
+    def test_special_aggregates_not_selectable_but_raw_fetch_codes_remain(self):
         names = selectable_aggregate_names()
 
         self.assertNotIn("Különleges partnerkódok", names)
+        self.assertNotIn("Egyéb és nem részletezett országok", names)
         self.assertIn("Világ összesen", names)
+        # Raw fetch keeps specials for WORLD completeness validation;
+        # dashboard load excludes them from every total/ranking.
         self.assertTrue(set(SPECIAL_PARTNER_CODES).issubset(FETCH_PARTNER_CODES))
-        self.assertTrue(
-            set(SPECIAL_PARTNER_CODES).issubset(
-                AGGREGATES["Különleges partnerkódok"]
-            )
-        )
+        for codes in AGGREGATES.values():
+            self.assertFalse(set(codes) & set(SPECIAL_PARTNER_CODES))
 
     def test_latest_period_rankings_exclude_other_periods_and_calculate_shares(self):
         data = pd.DataFrame(

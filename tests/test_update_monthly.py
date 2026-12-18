@@ -11,7 +11,7 @@ import update_monthly as um  # noqa: E402
 
 
 def make_month(month, partners, total_per_partner=100.0, products=None):
-    products = products or (["TOTAL", "00"] + [f"{i:02d}" for i in range(1, 98)])
+    products = products or (["TOTAL"] + [f"{i:02d}" for i in range(1, 100) if i not in (77, 98)])
     rows = []
     for p in partners:
         for prod in products:
@@ -89,6 +89,15 @@ def test_validate_complete_and_partial():
     assert any("EU partners missing" in p for p in problems)
     assert any("rows" in p for p in problems)
     assert um.validate_month(ok, "2026-11", prev) == ["2026-11: no rows"]
+
+
+def test_validate_rejects_non_ksh_product_00():
+    prev = um.month_stats(make_month("2026-09", ALL), "2026-09")
+    products = ["TOTAL", "00"] + [f"{i:02d}" for i in range(1, 100)
+                                  if i not in (77, 98)]
+    df = make_month("2026-10", ALL, products=products)
+    problems = um.validate_month(df, "2026-10", prev)
+    assert any("KSH chapter set" in p and "'00'" in p for p in problems)
 
 
 def test_validate_world_mismatch():

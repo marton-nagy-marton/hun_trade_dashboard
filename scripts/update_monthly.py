@@ -177,8 +177,17 @@ def validate_month(df, month: str, prev_stats: dict | None,
     if missing_eu:
         problems.append(f"{month}: EU partners missing {missing_eu}")
     products = set(sub["product"].astype(str))
-    if "TOTAL" not in products or len(products) < 95:
-        problems.append(f"{month}: only {len(products)} products")
+    # KSH chapter set (01-97, 99) + TOTAL; COMEXT "00" is not in the
+    # KSH data and must never enter the dashboard universe.  Special
+    # partners may be present in the raw fetch (WORLD validation) but
+    # are excluded at dashboard load.
+    expected_products = {"TOTAL"} | {
+        f"{i:02d}" for i in range(1, 100) if i not in (77, 98)}
+    if products != expected_products:
+        problems.append(
+            f"{month}: products {sorted(products)} != KSH chapter set "
+            f"+ TOTAL (missing {sorted(expected_products - products)}, "
+            f"unexpected {sorted(products - expected_products)})")
     if set(sub["flow"].astype(int)) != {1, 2}:
         problems.append(f"{month}: flows {sorted(set(sub['flow']))}")
     if sub.duplicated(subset=["month", "partner", "product", "flow"]).any():

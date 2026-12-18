@@ -14,7 +14,8 @@ Mirrors hungary_foreign_trade_dashboard `data-update.yml`:
   TOTAL (both flows), all EU-26 partner TOTALs, and non-EU sentinels
   (US/CN/GB/CH/UA/XS/TR/KR) are present. Non-EU-only = incomplete.
 - **Update** (only if probe complete): fetch trailing 4 months, validate
-  every month (EU partners, ≥95 products, both flows, no dup keys, no
+  every month (EU partners, exact KSH chapter set 01–97/99 + TOTAL
+  — COMEXT product `00` rejected — both flows, no dup keys, no
   null TOTAL, rows/partners ≥85% of previous month, flow totals within
   [0.5,1.8]× previous, partner sum within 2% of WORLD for new month).
   Any failure: nothing written. Atomic parquet replace; vintage updated.
@@ -43,3 +44,12 @@ Mirrors hungary_foreign_trade_dashboard `data-update.yml`:
   reverted manually — decision for Márton.
 - Window lags (35/55/58) are calibrated to this episode (Oct incomplete
   on Dec 19 = t+49); adjust if Eurostat timing differs systematically.
+
+## Dashboard universe (KSH-comparable)
+Special partner codes (QP–QZ) are excluded from every dashboard
+total/aggregate/ranking at load (`apply_dashboard_universe`);
+they stay in the raw fetch/parquet only for WORLD completeness
+validation. Chapters are exactly the KSH set (01–97, 99); COMEXT
+`00` is neither fetched nor served. 2026 Q3 after exclusion:
+imports €41.08bn vs KSH €41.34bn (−0.6%), exports €42.74bn vs
+€42.67bn (+0.2%).

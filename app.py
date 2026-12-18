@@ -17,6 +17,7 @@ from plotly.subplots import make_subplots
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from src.analysis import (  # noqa: E402
+    apply_dashboard_universe,
     period_distribution,
     period_group_totals,
     previous_year_flow_totals,
@@ -32,12 +33,12 @@ from src.product_taxonomy import (  # noqa: E402
     product_codes_for_categories,
     remap_product_categories,
 )
-from src.reference import AGGREGATES, COUNTRY_NAMES, SPECIAL_PARTNER_NAMES  # noqa: E402
+from src.reference import AGGREGATES, COUNTRY_NAMES  # noqa: E402
 
 DATA_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "hungary_comext_monthly.parquet")
 VINTAGE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "vintage", "comext_monthly.json")
 
-MEGJELENITESI_NEVEK = {**COUNTRY_NAMES, **SPECIAL_PARTNER_NAMES}
+MEGJELENITESI_NEVEK = dict(COUNTRY_NAMES)
 
 # Viridis paletta - 10 lepcsos mintavetelezett viridis (matplotlib)
 # A legnagyobb szegmens kapja a legsoetebb arnyalatot, majd vilagosodik.
@@ -225,9 +226,11 @@ def adat_betoltes():
     df["product"] = df["product"].astype(str)
     df["flow"] = df["flow"].astype(int)
     df["value_eur"] = pd.to_numeric(df["value_eur"], errors="coerce").fillna(0)
-    # Special (confidential/unspecified) partner codes stay in totals:
-    # they are part of the COMEXT world total.  Only country rankings
-    # exclude them (src.analysis.period_distribution).
+    # KSH-comparable universe: special (confidential/unspecified)
+    # partner codes and non-KSH product codes ("00") are excluded
+    # from every total, aggregate and ranking.  The raw parquet keeps
+    # special partners only for update validation vs COMEXT WORLD.
+    df = apply_dashboard_universe(df)
     # Never serve a month past the vintage record's latest complete
     # month: a partial (e.g. non-EU-only) month in the parquet must
     # not be presented as complete.
@@ -484,7 +487,7 @@ with st.sidebar:
     st.caption(f"Elérhető időtartam: {honapok[0]} - {honapok[-1]}")
     st.caption("Forrás: Eurostat COMEXT*")
     st.markdown(
-        '<p class="sidebar-data-note">*Eurostat COMEXT-adatok; a KSH által közölt adatoktól módszertani okokból eltérhetnek (bizalmas partneradatok kezelése, partnerfogalom, revíziók).</p>',
+        '<p class="sidebar-data-note">*Eurostat COMEXT-adatok; a KSH által közölt adatoktól módszertani okokból eltérhetnek (partnerfogalom, fejezetszintű lefedettség, revíziók; a bizalmas partnerkódok és a KSH-adatokban nem szereplő termékkódok ki vannak zárva).</p>',
         unsafe_allow_html=True,
     )
 
