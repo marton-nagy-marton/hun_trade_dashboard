@@ -144,10 +144,20 @@ SPECIAL_PARTNER_NAMES = {
 # Minden, amit a COMEXT-bol le kell kerni: orszagok + kulonleges kodok.
 FETCH_PARTNER_CODES = list(PARTNER_CODES) + list(SPECIAL_PARTNER_CODES)
 
+# Special-code EU assignment: QR/QV/QY are explicitly intra-EU,
+# QS/QW/QZ explicitly extra-EU, QP/QQ/QU/QX extra-EU zone.  They are
+# part of the COMEXT world total (confidential/unspecified parking
+# codes), so totals, EU/non-EU and the continent residual include
+# them; only country rankings exclude them.
+EU_SPECIAL_PARTNER_CODES = ["QR", "QV", "QY"]
+NON_EU_SPECIAL_PARTNER_CODES = ["QP", "QQ", "QS", "QU", "QW", "QX", "QZ"]
+
 AGGREGATES = {
     "Világ összesen": list(PARTNER_CODES) + list(SPECIAL_PARTNER_CODES),
-    "Európai Unió": list(EU_MEMBERS_HU_NELKUL),
-    "EU-n kívüli országok": [c for c in FETCH_PARTNER_CODES if c not in EU_MEMBERS_HU_NELKUL],
+    "Európai Unió": list(EU_MEMBERS_HU_NELKUL) + list(EU_SPECIAL_PARTNER_CODES),
+    "EU-n kívüli országok": [c for c in FETCH_PARTNER_CODES
+                             if c not in EU_MEMBERS_HU_NELKUL
+                             and c not in EU_SPECIAL_PARTNER_CODES],
     "V4": list(V4_HU_NELKUL),
     "Szomszédos országok": list(SZOMSZEDOK),
     "Európa": list(CONTINENT_MEMBERS["Európa"]),
@@ -157,6 +167,8 @@ AGGREGATES = {
     "Dél-Amerika": list(CONTINENT_MEMBERS["Dél-Amerika"]),
     "Óceánia": list(CONTINENT_MEMBERS["Óceánia"]),
     "Különleges partnerkódok": list(SPECIAL_PARTNER_CODES),
+    # Continents (countries only) + this residual = Világ összesen.
+    "Egyéb és nem részletezett országok": list(SPECIAL_PARTNER_CODES),
 }
 
 # HS2 fejezetek es a COMEXT bizalmas partneradat-osszesito kodja.

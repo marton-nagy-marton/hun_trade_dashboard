@@ -24,12 +24,12 @@ src/
   reference.py                  # Országok, HS2, kontinensek, aggregátumok
 scripts/
   fetch_full.py                 # Egyszeri teljes letöltés 2010-01-től
-  update_monthly.py             # Havi frissítés: utolsó 3 hónap felülírása
+  update_monthly.py             # Teljességkapus napi frissítés (gate/probe/update)
   generate_demo.py              # Bemutató adat generálása (ha nincs valódi fájl)
 data/
   hungary_comext_monthly.parquet # Konszolidált adat (GitHubon tárolva)
 .github/workflows/
-  monthly-update.yml            # Havi automatikus frissítés
+  monthly-update.yml            # Napi gate + probe; csak teljes hónap commitolódik
   fetch-full.yml                # Manuális teljes letöltés
 ```
 
@@ -80,27 +80,52 @@ uv run --no-sync streamlit run app.py
 ## Havi frissítés helyben
 
 ```bash
-uv run --no-sync python scripts/update_monthly.py --out data/hungary_comext_monthly.parquet --months 4
+python3 scripts/update_monthly.py --gate
+python3 scripts/update_monthly.py --probe
+uv run --no-sync python scripts/update_monthly.py --update --months 4 --out data/hungary_comext_monthly.parquet
 ```
 
-Ez csak az utolsó 4 hónapot tölti le újra (3 hónap felülírás + 1 hónap biztonsági
-átfedés a revíziók miatt), majd a Parquet-ben kicseréli azokat a hónapokat.
+Az update csak akkor tölt le, ha a probe szerint a várt hónap teljes
+(WORLD mindkét forgalomra, mind a 26 EU-partner és a nem-EU őrpartnerek
+pozitív értékkel). Az Intrastat (EU) később érkezik, mint az Extrastat
+(nem-EU); a részleges hónap soha nem íródik be. Letöltéskor az utolsó
+4 hónap minden hónapja validálódik írás előtt, a csere atomi, a
+`data/vintage/comext_monthly.json` rögzíti a legfrissebb teljes hónapot.
+A dashboard nem mutat a vintage szerinti legfrissebb teljes hónapnál
+későbbi hónapot.
 
 ## GitHub automatizáció
 
-- `monthly-update.yml`: minden hónap 20-án 06:00 UTC-kor a `uv.lock` alapján
-  telepíti a függőségeket, smoke testet futtat, lefuttatja `update_monthly.py`-t,
-  és ha változott a Parquet, commitolja.
+- `monthly-update.yml`: naponta 07:15-kor (Europe/Budapest) stdlib-only
+  gate; a publikálási ablakon kívül nincs hálózati forgalom. Ablakban
+  probe, és csak teljes hónap esetén update + commit (Parquet + vintage
+  együtt). Kihagyott megjelenés / hiba esetén dedupált GitHub issue
+  nyílik (`missed-release` / `update-failure`), sikeres teljes commit
+  után automatikusan záródik. Részletek: `docs/monthly-update-redesign.md`.
 
 A Parquet 100 MB alatti, ezért sima Git tárolás elég. Ha 100 MB fölé nőne,
 kapcsolj Git LFS-re (`git lfs track "*.parquet"`).
 
 ## Megjegyzések a dashboard logikájához
 
-- Aggregátumok (EU, V4, szomszédok, kontinensek, világ) **a nyers országadatokból**
-  számítódnak, nem a COMEXT aggregátumaiból, így nincs dupla számolás. A dashboard
-  az elemzésből kihagyja a speciális partnerkódokat; ezek a Parquet-fájlban és a
-  letöltési kódban változatlanul megmaradnak.
+- Aggregátumok (EU, V4, szomszédok, kontinensek, világ) **a nyers partneradatokból**
+  számítódnak, nem a COMEXT aggregátumaiból, így nincs dupla számolás.
+  A speciális partnerkódok (QP–QZ, bizalmas/meg nem nevezett forgalom) a
+  COMEXT világösszesen részei, ezért az összesenekben, az EU/EU-n kívüli
+  bontásban (QR/QV/QY EU-n belül, a többi EU-n kívül) és a kontinensek
+  „Egyéb és nem részletezett országok" maradékában szerepelnek:
+  EU + EU-n kívüli = világ, kontinensek + maradék = világ. Országrangsorokba
+  nem kerülnek be; ott az „Egyéb" tartalmazza őket, a részesedés nevezője
+  a teljes forgalom.
+- **Eltérés a KSH-adatoktól (módszertan, nem hiba):** a COMEXT-összesenek
+  2024–2026 teljes hónapjaiban kb. 1,3–2,1%-kal magasabbak a KSH
+  Statinfo-összeseneknél. Fő okok: a bizalmas partnerforgalom COMEXT-ben
+  QY/QZ parkolókódokon marad (2026-09: behozatal 0,30 Mrd €, kivitel
+  0,17 Mrd €), míg a KSH partnerhez rendeli; eltérő partnerfogalom
+  (származás/feladás), ami egyes importpartnereknél nagy (2026-09:
+  USA −80%, Vietnám +166% a KSH-hoz képest), termékszinten pl. a
+  30-as fejezet (gyógyszer) +14–19%; továbbá revíziós vintage-eltérések.
+  A dashboard ezért COMEXT-alapú összeseneket mutat, nem KSH-összeseneket.
 - Ha a felhasználó egy aggregátumot és annak egy tagországát is kiválasztja,
   a dashboard az **uniót** veszi, nem az összeget.
 - Az időbontás (havi / negyedéves / éves) határozza meg a választható kezdő és

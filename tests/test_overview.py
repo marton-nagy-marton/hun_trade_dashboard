@@ -35,7 +35,7 @@ class OverviewTests(unittest.TestCase):
         self.assertEqual(zones["BL2013-01"], "EU-n kívüli")
         self.assertEqual(zones["YT2013-12"], "EU-n kívüli")
         self.assertEqual(zones["YT2014-01"], "EU-n kívüli")
-        self.assertEqual(zones["QR2025-01"], "EU-n kívüli")
+        self.assertEqual(zones["QR2025-01"], "EU-n belüli")
         self.assertEqual(zones["QW2025-01"], "EU-n kívüli")
         self.assertTrue(
             set(df["partner"]).issubset(

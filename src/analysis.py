@@ -13,11 +13,14 @@ def exclude_special_partners(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def selectable_aggregate_names() -> list[str]:
-    """Return aggregates that include at least one regular partner code."""
+    """Aggregates offered in UI: regular groups plus the continent
+    residual (special codes), so continents + residual = world.
+    The duplicate all-special aggregate itself is not offered."""
     return [
         name
         for name, partner_codes in AGGREGATES.items()
-        if not set(partner_codes).issubset(_SPECIAL_PARTNER_CODE_SET)
+        if name == "Egyéb és nem részletezett országok"
+        or not set(partner_codes).issubset(_SPECIAL_PARTNER_CODE_SET)
     ]
 
 
@@ -47,13 +50,15 @@ def previous_year_flow_totals(
     return {flow: float(totals.get(flow, 0.0)) for flow in (1, 2)}
 
 
-def period_group_totals(df, period, flow, group_column):
+def period_group_totals(df, period, flow, group_column, exclude_specials=False):
     """Sum detailed records by group for one selected time period and flow."""
     selected = df.loc[
         (df["idoszak"] == period)
         & (df["flow"] == flow)
         & (df["product"] != "TOTAL")
     ]
+    if exclude_specials and "partner" in selected.columns:
+        selected = selected[~selected["partner"].isin(_SPECIAL_PARTNER_CODE_SET)]
     return selected.groupby(group_column)["value_eur"].sum().sort_values(
         ascending=False,
         kind="stable",
@@ -65,9 +70,14 @@ def period_distribution(df, period, flow, group_column, limit):
     totals = period_group_totals(df, period, flow, group_column)
     positive = totals[totals > 0]
     denominator = float(positive.sum())
-    top = positive.head(limit)
+    # Country rankings never rank special (confidential/unspecified)
+    # partner codes; they stay in the denominator and in "Egyéb".
+    rankable = positive
+    if group_column == "partner":
+        rankable = positive[~positive.index.isin(_SPECIAL_PARTNER_CODE_SET)]
+    top = rankable.head(limit)
     items = [(str(label), float(value)) for label, value in top.items()]
-    remainder = float(positive.iloc[limit:].sum())
+    remainder = denominator - float(top.sum())
     if remainder > 0:
         items.append(("Egyéb", remainder))
     return [

@@ -4,6 +4,7 @@ Forras: data/hungary_comext_monthly.parquet (COMEXT DS-045409, HU, HS2+TOTAL)
 """
 import html
 import io
+import json
 import os
 import re
 import sys
@@ -16,7 +17,6 @@ from plotly.subplots import make_subplots
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from src.analysis import (  # noqa: E402
-    exclude_special_partners,
     period_distribution,
     period_group_totals,
     previous_year_flow_totals,
@@ -32,11 +32,12 @@ from src.product_taxonomy import (  # noqa: E402
     product_codes_for_categories,
     remap_product_categories,
 )
-from src.reference import AGGREGATES, COUNTRY_NAMES  # noqa: E402
+from src.reference import AGGREGATES, COUNTRY_NAMES, SPECIAL_PARTNER_NAMES  # noqa: E402
 
 DATA_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "hungary_comext_monthly.parquet")
+VINTAGE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "vintage", "comext_monthly.json")
 
-MEGJELENITESI_NEVEK = COUNTRY_NAMES
+MEGJELENITESI_NEVEK = {**COUNTRY_NAMES, **SPECIAL_PARTNER_NAMES}
 
 # Viridis paletta - 10 lepcsos mintavetelezett viridis (matplotlib)
 # A legnagyobb szegmens kapja a legsoetebb arnyalatot, majd vilagosodik.
@@ -224,7 +225,19 @@ def adat_betoltes():
     df["product"] = df["product"].astype(str)
     df["flow"] = df["flow"].astype(int)
     df["value_eur"] = pd.to_numeric(df["value_eur"], errors="coerce").fillna(0)
-    df = exclude_special_partners(df)
+    # Special (confidential/unspecified) partner codes stay in totals:
+    # they are part of the COMEXT world total.  Only country rankings
+    # exclude them (src.analysis.period_distribution).
+    # Never serve a month past the vintage record's latest complete
+    # month: a partial (e.g. non-EU-only) month in the parquet must
+    # not be presented as complete.
+    try:
+        with open(VINTAGE_PATH, encoding="utf-8") as fh:
+            latest_complete = json.load(fh).get("latest_complete_month")
+    except (OSError, ValueError):
+        latest_complete = None
+    if latest_complete:
+        df = df[df["month"] <= latest_complete]
     honapok = sorted(df["month"].unique().tolist())
     return df, honapok
 
@@ -471,7 +484,7 @@ with st.sidebar:
     st.caption(f"Elérhető időtartam: {honapok[0]} - {honapok[-1]}")
     st.caption("Forrás: Eurostat COMEXT*")
     st.markdown(
-        '<p class="sidebar-data-note">*Az adatok nem számottevő mértékben eltérhetnek a KSH által közölt adatoktól.</p>',
+        '<p class="sidebar-data-note">*Eurostat COMEXT-adatok; a KSH által közölt adatoktól módszertani okokból eltérhetnek (bizalmas partneradatok kezelése, partnerfogalom, revíziók).</p>',
         unsafe_allow_html=True,
     )
 
@@ -1363,10 +1376,10 @@ elif oldal == "Termékbontás":
         kpi_kartya("Hazai kereskedelmi egyenleg", kpi["egyenleg"], f"Változás: {fmt_eur(kpi['egyenleg_valtozas'])} az előző év azonos időszakához képest", 0 if kpi["egyenleg_valtozas"] == 0 else (1 if kpi["egyenleg_valtozas"] > 0 else -1), idoszak_cimke(legfrissebb_idoszak, bontas), False, None)
 
     top_kiv_o = period_group_totals(
-        df_term, legfrissebb_idoszak, 2, "csoport"
+        df_term, legfrissebb_idoszak, 2, "csoport", exclude_specials=True
     ).head(3)
     top_beh_o = period_group_totals(
-        df_term, legfrissebb_idoszak, 1, "csoport"
+        df_term, legfrissebb_idoszak, 1, "csoport", exclude_specials=True
     ).head(3)
     vilag_kiv_kivalasztott = vilag_ertek(legfrissebb_idoszak, 2)
     vilag_beh_kivalasztott = vilag_ertek(legfrissebb_idoszak, 1)

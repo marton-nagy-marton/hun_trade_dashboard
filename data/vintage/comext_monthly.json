@@ -1,0 +1,8 @@
+{
+  "dataset": "comext_monthly",
+  "expected_next_month": "2026-10",
+  "last_success_at": null,
+  "latest_complete_month": "2026-09",
+  "missed_release": null,
+  "note": "Bootstrap 2026-12-19: committed parquet contains partial 2026-10 (non-EU only, bot commit a6c51b5). Dashboard caps served data at latest_complete_month=2026-09, so partial October is not presented. First complete update replaces trailing 4 months incl. 2026-10 and repairs it by replacement."
+}

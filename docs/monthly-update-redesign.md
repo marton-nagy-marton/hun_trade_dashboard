@@ -1,0 +1,45 @@
+# COMEXT monthly update redesign (2026-12-19)
+
+Problem: bot commit a6c51b5 committed partial 2026-10 (non-EU/Extrastat
+only, all 26 EU partners missing) because the old script fetched whatever
+COMEXT returned for the "latest month" (which itself returned a future
+month with zero values) with no completeness check.
+
+## Design
+Mirrors hungary_foreign_trade_dashboard `data-update.yml`:
+- **Gate** (daily 07:15 Europe/Budapest, stdlib-only): reads
+  `data/vintage/comext_monthly.json`; publishing window = period end
+  +35..+55 days. Outside window and no missed state: no network.
+- **Probe** (stdlib, 2 COMEXT requests): month is complete iff WORLD
+  TOTAL (both flows), all EU-26 partner TOTALs, and non-EU sentinels
+  (US/CN/GB/CH/UA/XS/TR/KR) are present. Non-EU-only = incomplete.
+- **Update** (only if probe complete): fetch trailing 4 months, validate
+  every month (EU partners, ≥95 products, both flows, no dup keys, no
+  null TOTAL, rows/partners ≥85% of previous month, flow totals within
+  [0.5,1.8]× previous, partner sum within 2% of WORLD for new month).
+  Any failure: nothing written. Atomic parquet replace; vintage updated.
+  Existing incomplete months in the replace window are dropped (repair).
+- **Missed release**: past window+3 days grace and still incomplete →
+  deduped `missed-release` issue + persisted `missed_release` state
+  (gate then retries daily regardless of window). Auto-closed on the
+  successful complete-month commit. Update-leg failures get a deduped
+  `update-failure` issue, likewise auto-closed on success.
+
+## Files (paths mirror repo)
+- `scripts/update_monthly.py` — replaces old script (gate/probe/update)
+- `.github/workflows/monthly-update.yml` — replaces monthly cron workflow
+- `data/vintage/comext_monthly.json` — new state record (bootstrap:
+  latest complete 2026-09, expected 2026-10)
+- `tests/test_update_monthly.py` — 7 synthetic tests
+
+## State / not done
+- Implemented + unit-tested locally; live probe verified 2026-12-19:
+  2026-10 incomplete (all EU missing, WORLD absent), 2026-09 complete.
+- NOT pushed; NOT run end-to-end in GitHub Actions; full fetch path
+  reuses existing `src.reference`/`scripts.fetch_full.fetch_one`
+  interfaces (read, not executed, in this environment).
+- Partial October remains in the committed parquet until either the
+  complete month lands (first update replaces it) or a6c51b5 data is
+  reverted manually — decision for Márton.
+- Window lags (35/55/58) are calibrated to this episode (Oct incomplete
+  on Dec 19 = t+49); adjust if Eurostat timing differs systematically.
