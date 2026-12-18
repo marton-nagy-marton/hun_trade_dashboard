@@ -1,46 +1,184 @@
-name: Havi frissítés
+# COMEXT monthly update — completeness-gated, daily in publishing window.
+# Mirrors hungary_foreign_trade_dashboard data-update.yml shape:
+#   gate   daily, stdlib-only; calendar window from vintage record, then a
+#          cheap COMEXT probe. Outside window: zero network, seconds.
+#          Probe answers COMPLETE (WORLD + all EU-26 + non-EU sentinels),
+#          not merely "some data": Intrastat lands after Extrastat, and a
+#          non-EU-only month must never be fetched or committed.
+#   update only when probe says complete; fetches trailing 4 months,
+#          validates every month before writing, atomic replace, commits
+#          parquet + vintage record, auto-closes missed/failure issues.
+#   alert  window+grace passed and month still incomplete -> one deduped
+#          missed-release issue; daily probing continues until it lands.
+# Manual dispatch forces a probe regardless of window.
+name: Havi frissítés (COMEXT)
 
 on:
   schedule:
-    - cron: "0 6 20 * *"
+    - cron: "15 7 * * *"
+      timezone: "Europe/Budapest"
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Probe now, bypassing publishing window"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
+  issues: write
+
+concurrency:
+  group: comext-monthly-update
+  cancel-in-progress: false
 
 jobs:
-  frissites:
+  gate:
+    name: Gate (window + completeness probe)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 10
+    outputs:
+      expected_month: ${{ steps.gate.outputs.expected_month }}
+      complete: ${{ steps.gate.outputs.complete }}
+      missed: ${{ steps.gate.outputs.missed }}
+      probe_json: ${{ steps.gate.outputs.probe_json }}
     steps:
-      - name: Kód letöltése
-        uses: actions/checkout@v4
-      - name: uv beállítása
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Date-window gate + probe
+        id: gate
+        env:
+          FORCE: ${{ inputs.force }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, sys
+          force = ["--force"] if os.environ.get("FORCE") == "true" else []
+          gate = json.loads(subprocess.check_output(
+              [sys.executable, "scripts/update_monthly.py", "--gate", *force],
+              text=True).strip().splitlines()[-1])
+          print("gate:", gate)
+          complete, probe = False, {}
+          if gate["action"] == "probe":
+              probe = json.loads(subprocess.check_output(
+                  [sys.executable, "scripts/update_monthly.py", "--probe"],
+                  text=True).strip().splitlines()[-1])
+              complete = bool(probe["complete"])
+              print("probe:", probe)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"expected_month={gate['expected_month']}\n")
+              fh.write(f"complete={str(complete).lower()}\n")
+              fh.write(f"missed={str(gate['missed'] and not complete).lower()}\n")
+              fh.write(f"probe_json={json.dumps(probe)}\n")
+          PY
+
+  update:
+    name: Fetch complete month + commit
+    needs: gate
+    if: needs.gate.outputs.complete == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
           enable-cache: true
           cache-dependency-glob: uv.lock
-      - name: Python telepítése
-        run: uv python install
-      - name: Függőségek szinkronizálása
-        run: uv sync --locked --no-dev --no-install-project
-      - name: COMEXT smoke test
-        run: uv run --no-sync python scripts/fetch_local.py --smoke-only --out data/hungary_comext_monthly.parquet
-      - name: Utolsó 4 hónap frissítése
-        run: uv run --no-sync python scripts/update_monthly.py --out data/hungary_comext_monthly.parquet --months 4
-      - name: Változás ellenőrzése
-        id: valtozas
+      - run: uv python install
+      - run: uv sync --locked --no-dev --no-install-project
+      - name: Fetch + validate + write (nothing written if incomplete)
+        run: >
+          uv run --no-sync python scripts/update_monthly.py --update
+          --months 4 --out data/hungary_comext_monthly.parquet
+      - name: Commit and push
         run: |
-          if git diff --quiet -- data/hungary_comext_monthly.parquet; then
-            echo "valtozott=false" >> $GITHUB_OUTPUT
-          else
-            echo "valtozott=true" >> $GITHUB_OUTPUT
+          if git diff --quiet -- data/hungary_comext_monthly.parquet data/vintage/comext_monthly.json; then
+            echo "No change."
+            exit 0
           fi
-      - name: Commit és push
-        if: steps.valtozas.outputs.valtozott == 'true'
-        run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/hungary_comext_monthly.parquet
-          git commit -m "Adatfrissítés: COMEXT havi frissítés"
+          git add data/hungary_comext_monthly.parquet data/vintage/comext_monthly.json
+          git commit -m "Adatfrissítés: COMEXT ${{ needs.gate.outputs.expected_month }} (teljes hónap)"
           git push
+      - name: Close resolved missed/failure issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MONTH: ${{ needs.gate.outputs.expected_month }}
+        run: |
+          for label in missed-release update-failure; do
+            gh issue list --limit 200 --state open --label "$label" \
+              --json number,title --jq '.[] | "\(.number)\t\(.title)"' |
+            while IFS=$'\t' read -r n title; do
+              case "$title" in
+                *"COMEXT"*) gh issue close "$n" --comment \
+                  "Resolved: complete COMEXT month $MONTH committed." ;;
+              esac
+            done
+          done
+      - name: Open/update failure issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MONTH: ${{ needs.gate.outputs.expected_month }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create update-failure --force --color B60205 \
+            --description "Automated data update failed" || true
+          title="COMEXT update failed: $MONTH"
+          existing=$(gh issue list --limit 200 --state open \
+            --label update-failure --search "in:title \"$title\"" \
+            --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "Failed again: $RUN_URL"
+          else
+            gh issue create --title "$title" --label update-failure \
+              --body "Update leg failed for complete month $MONTH. Run: $RUN_URL"
+          fi
+
+  alert-missed:
+    name: Missed-release alert
+    needs: [gate, update]
+    if: >-
+      always() && needs.gate.outputs.missed == 'true' &&
+      needs.update.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Open/update deduped missed-release issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MONTH: ${{ needs.gate.outputs.expected_month }}
+          PROBE_JSON: ${{ needs.gate.outputs.probe_json }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # Persist missed state so gate retries daily regardless of window.
+          python3 - <<'PY'
+          import json
+          p = "data/vintage/comext_monthly.json"
+          v = json.load(open(p))
+          v["missed_release"] = {"expected_month": v["expected_next_month"]}
+          json.dump(v, open(p, "w"), indent=2, ensure_ascii=False)
+          PY
+          if ! git diff --quiet -- data/vintage/comext_monthly.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add data/vintage/comext_monthly.json
+            git commit -m "COMEXT $MONTH: missed-release state"
+            git push || true
+          fi
+          gh label create missed-release --force --color D93F0B \
+            --description "Expected data release has not landed complete" || true
+          title="COMEXT missed release: $MONTH not complete"
+          existing=$(gh issue list --limit 200 --state open \
+            --label missed-release --search "in:title \"$title\"" \
+            --json number --jq '.[0].number // empty')
+          body="Expected COMEXT month $MONTH is still incomplete past its publishing window. Probe: \`$PROBE_JSON\`. Daily probing continues; this issue auto-closes when the complete month is committed. Run: $RUN_URL"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "Still incomplete. $body"
+          else
+            gh issue create --title "$title" --label missed-release --body "$body"
+          fi
