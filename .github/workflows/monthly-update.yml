@@ -42,6 +42,9 @@ jobs:
       complete: ${{ steps.gate.outputs.complete }}
       missed: ${{ steps.gate.outputs.missed }}
       probe_json: ${{ steps.gate.outputs.probe_json }}
+      probe_error: ${{ steps.gate.outputs.probe_error }}
+      probe_transient: ${{ steps.gate.outputs.probe_transient }}
+      gate_error: ${{ steps.gate.outputs.gate_error }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,23 +56,42 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, os, subprocess, sys
+
+          def run_json(*args):
+              out = subprocess.check_output(
+                  [sys.executable, "scripts/update_monthly.py", *args],
+                  text=True)
+              return json.loads(out.strip().splitlines()[-1])
+
           force = ["--force"] if os.environ.get("FORCE") == "true" else []
-          gate = json.loads(subprocess.check_output(
-              [sys.executable, "scripts/update_monthly.py", "--gate", *force],
-              text=True).strip().splitlines()[-1])
-          print("gate:", gate)
-          complete, probe = False, {}
-          if gate["action"] == "probe":
-              probe = json.loads(subprocess.check_output(
-                  [sys.executable, "scripts/update_monthly.py", "--probe"],
-                  text=True).strip().splitlines()[-1])
-              complete = bool(probe["complete"])
-              print("probe:", probe)
+          gate, probe, gate_error = {}, {}, ""
+          try:
+              gate = run_json("--gate", *force)
+              print("gate:", gate)
+              if gate["action"] == "probe":
+                  # Probe HTTP failures arrive in-band (status="error"),
+                  # already retried with backoff inside the script.
+                  probe = run_json("--probe")
+                  print("probe:", probe)
+          except Exception as exc:  # code/contract bug: alert, don't crash
+              gate_error = f"{type(exc).__name__}: {exc}"
+              print(f"::error::Gate/probe crashed: {gate_error}")
+          complete = bool(probe.get("complete"))
+          probe_error = probe.get("status") == "error"
+          if probe_error:
+              print(f"::warning::COMEXT probe failed (completeness "
+                    f"unknown, nothing fetched): {probe.get('error')}")
+          expected = gate.get("expected_month", "")
+          missed = bool(gate.get("missed")) and not complete
           with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
-              fh.write(f"expected_month={gate['expected_month']}\n")
+              fh.write(f"expected_month={expected}\n")
               fh.write(f"complete={str(complete).lower()}\n")
-              fh.write(f"missed={str(gate['missed'] and not complete).lower()}\n")
+              fh.write(f"missed={str(missed).lower()}\n")
               fh.write(f"probe_json={json.dumps(probe)}\n")
+              fh.write(f"probe_error={str(probe_error).lower()}\n")
+              fh.write("probe_transient="
+                       f"{str(bool(probe.get('transient'))).lower()}\n")
+              fh.write(f"gate_error={gate_error}\n")
           PY
 
   update:
@@ -141,6 +163,8 @@ jobs:
     needs: [gate, update]
     if: >-
       always() && needs.gate.outputs.missed == 'true' &&
+      needs.gate.outputs.probe_error != 'true' &&
+      needs.gate.outputs.gate_error == '' &&
       needs.update.result != 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -176,9 +200,50 @@ jobs:
           existing=$(gh issue list --limit 200 --state open \
             --label missed-release --search "in:title \"$title\"" \
             --json number --jq '.[0].number // empty')
-          body="Expected COMEXT month $MONTH is still incomplete past its publishing window. Probe: \`$PROBE_JSON\`. Daily probing continues; this issue auto-closes when the complete month is committed. Run: $RUN_URL"
+          body="Expected COMEXT month $MONTH is still not complete past its publishing window. Probe: \`$PROBE_JSON\`. Daily probing continues; this issue auto-closes when the complete month is committed. Run: $RUN_URL"
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body "Still incomplete. $body"
           else
             gh issue create --title "$title" --label missed-release --body "$body"
           fi
+
+  alert-probe-failure:
+    name: Probe/gate failure alert
+    needs: gate
+    # Transient scheduled probe errors inside the window only warn and
+    # retry tomorrow. Alert (deduped update-failure issue + red run)
+    # when: gate code crashed, probe error is non-transient, the month
+    # is already missed, or a human dispatched the run manually.
+    if: >-
+      always() && needs.gate.result == 'success' &&
+      (needs.gate.outputs.gate_error != '' ||
+       (needs.gate.outputs.probe_error == 'true' &&
+        (needs.gate.outputs.probe_transient != 'true' ||
+         needs.gate.outputs.missed == 'true' ||
+         github.event_name == 'workflow_dispatch')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Open/update deduped update-failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MONTH: ${{ needs.gate.outputs.expected_month }}
+          PROBE_JSON: ${{ needs.gate.outputs.probe_json }}
+          GATE_ERROR: ${{ needs.gate.outputs.gate_error }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create update-failure --force --color B60205 \
+            --description "Automated data update failed" || true
+          title="COMEXT update failed: ${MONTH:-unknown month}"
+          existing=$(gh issue list --limit 200 --state open \
+            --label update-failure --search "in:title \"$title\"" \
+            --json number --jq '.[0].number // empty')
+          body="COMEXT completeness probe failed for ${MONTH:-unknown month} (completeness unknown, nothing fetched or committed). Gate error: \`$GATE_ERROR\`. Probe: \`$PROBE_JSON\`. Daily probing continues; this issue auto-closes when a complete month is committed. Run: $RUN_URL"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "Failed again. $body"
+          else
+            gh issue create --title "$title" --label update-failure \
+              --body "$body"
+          fi
+          echo "::error::COMEXT probe/gate failure for ${MONTH:-unknown month}; see update-failure issue."
+          exit 1
