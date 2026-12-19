@@ -20,6 +20,16 @@ Mirrors hungary_foreign_trade_dashboard `data-update.yml`:
   [0.5,1.8]× previous, partner sum within 2% of WORLD for new month).
   Any failure: nothing written. Atomic parquet replace; vintage updated.
   Existing incomplete months in the replace window are dropped (repair).
+- **Probe failure** (e.g. COMEXT HTTP 500 on 2026-12-19): queries retry
+  429/5xx/timeouts/network errors 4 attempts with backoff (Retry-After
+  honoured, capped 30s; else 2/5/10s), other HTTP errors fail fast.
+  Exhausted retries return JSON `status="error"` (completeness unknown,
+  distinct from `incomplete`), exit 0, nothing fetched. Scheduled
+  transient errors inside the window warn and retry next day; manual,
+  non-transient, missed-month, or gate-crash failures open a deduped
+  `update-failure` issue and fail the run. Explicit `--update` after a
+  complete gate exits 2 on probe error/incomplete, so issues are never
+  auto-closed without a commit.
 - **Missed release**: past window+3 days grace and still incomplete →
   deduped `missed-release` issue + persisted `missed_release` state
   (gate then retries daily regardless of window). Auto-closed on the
@@ -31,7 +41,7 @@ Mirrors hungary_foreign_trade_dashboard `data-update.yml`:
 - `.github/workflows/monthly-update.yml` — replaces monthly cron workflow
 - `data/vintage/comext_monthly.json` — new state record (bootstrap:
   latest complete 2026-09, expected 2026-10)
-- `tests/test_update_monthly.py` — 7 synthetic tests
+- `tests/test_update_monthly.py` — synthetic gate/probe/validation/retry tests
 
 ## State / not done
 - Implemented + unit-tested locally; live probe verified 2026-12-19:

@@ -34,6 +34,8 @@ import calendar
 import json
 import os
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date, timedelta
@@ -103,12 +105,78 @@ def load_vintage(path: str = VINTAGE_PATH) -> dict:
 
 
 # ----------------------------------------------------------------- probe
-def _comext_query(params: dict, timeout: int = 60) -> dict:
+class ComextQueryError(RuntimeError):
+    """COMEXT probe query failed after any applicable retries.
+
+    ``transient`` distinguishes 429/5xx/timeout/network failures (retry
+    tomorrow / alert only if persistent) from non-transient HTTP errors
+    such as 400/404 (a bug or changed API, alert immediately).
+    """
+
+    def __init__(self, message, *, status=None, transient=False, attempts=1):
+        super().__init__(message)
+        self.status = status
+        self.transient = transient
+        self.attempts = attempts
+
+    def as_dict(self) -> dict:
+        return {"error": str(self), "http_status": self.status,
+                "transient": self.transient, "attempts": self.attempts}
+
+
+def _retry_after_seconds(headers, cap: float = 30.0):
+    try:
+        value = headers.get("Retry-After") if headers is not None else None
+        return min(max(float(value), 0.0), cap) if value is not None else None
+    except (TypeError, ValueError):
+        return None  # HTTP-date form: fall back to exponential backoff
+
+
+def _comext_query(params: dict, timeout: int = 30, attempts: int = 4,
+                  sleep=time.sleep, opener=urllib.request.urlopen) -> dict:
+    """One COMEXT JSON query with paced retry/backoff on transient errors.
+
+    Retries HTTP 429 and 5xx, timeouts and network errors.  Other HTTP
+    errors fail immediately.  Delays honour Retry-After (capped at 30s),
+    else 2s/5s/10s.  Raises ComextQueryError; never returns partial data.
+    """
     qs = urllib.parse.urlencode(params, doseq=True)
-    req = urllib.request.Request(f"{BASE}?{qs}",
-                                 headers={"Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    last = None
+    for attempt in range(1, attempts + 1):
+        req = urllib.request.Request(f"{BASE}?{qs}",
+                                     headers={"Accept": "application/json"})
+        try:
+            with opener(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            transient = exc.code == 429 or exc.code >= 500
+            last = ComextQueryError(
+                f"COMEXT HTTP {exc.code} {exc.reason}",
+                status=exc.code, transient=transient, attempts=attempt)
+            if not transient:
+                raise last from exc
+            delay = _retry_after_seconds(exc.headers)
+        except (urllib.error.URLError, TimeoutError, ConnectionError,
+                OSError) as exc:
+            # URLError covers DNS/connect failures; timeouts surface as
+            # TimeoutError/socket.timeout (an OSError) depending on phase.
+            last = ComextQueryError(
+                f"COMEXT network error: {exc}",
+                status=None, transient=True, attempts=attempt)
+            delay = None
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            last = ComextQueryError(
+                f"COMEXT invalid JSON response: {exc}",
+                status=None, transient=True, attempts=attempt)
+            delay = None
+        if attempt < attempts:
+            if delay is None:
+                delay = (2.0, 5.0, 10.0)[min(attempt - 1, 2)]
+            print(f"COMEXT probe attempt {attempt}/{attempts} failed "
+                  f"({last}); retrying in {delay:g}s",
+                  file=sys.stderr, flush=True)
+            sleep(delay)
+    raise last
 
 
 def _values_by(payload: dict, dim: str) -> dict:
@@ -144,10 +212,20 @@ def probe_month(month: str, query=_comext_query) -> dict:
     base = {"format": "JSON", "lang": "EN", "freq": "M", "reporter": "HU",
             "product": "TOTAL", "flow": ["1", "2"],
             "indicators": "VALUE_IN_EUROS", "time": month}
-    world = query({**base, "partner": "WORLD"})
-    world_vals = _values_by(world, "flow")
-    partners = query({**base, "partner": EU_PARTNERS + NONEU_SENTINELS})
-    by_partner = _values_by(partners, "partner")
+    try:
+        world = query({**base, "partner": "WORLD"})
+        world_vals = _values_by(world, "flow")
+        partners = query({**base, "partner": EU_PARTNERS + NONEU_SENTINELS})
+        by_partner = _values_by(partners, "partner")
+    except ComextQueryError as exc:
+        # Unknown is not incomplete: completeness was not established,
+        # so nothing may be fetched, but a transient COMEXT 5xx must
+        # not crash the gate or masquerade as missing EU data.
+        return {"month": month, "status": "error", "complete": False,
+                "probe_ok": False, "world_ok": None,
+                "missing_eu": None, "missing_noneu_sentinels": None,
+                "world_total_eur": {"1": None, "2": None},
+                **exc.as_dict()}
     # Positive values required: a future/empty month can return
     # categories with zero values and must not read as complete.
     def _positive(vals):
@@ -157,7 +235,9 @@ def probe_month(month: str, query=_comext_query) -> dict:
                      if _positive(by_partner.get(p, [])) < 1]
     world_ok = all(_positive(world_vals.get(f, [])) >= 1 for f in ("1", "2"))
     complete = world_ok and not missing_eu and not missing_noneu
-    return {"month": month, "complete": complete, "world_ok": world_ok,
+    return {"month": month,
+            "status": "complete" if complete else "incomplete",
+            "complete": complete, "probe_ok": True, "world_ok": world_ok,
             "missing_eu": missing_eu, "missing_noneu_sentinels": missing_noneu,
             "world_total_eur": {f: (world_vals.get(f) or [None])[0]
                                 for f in ("1", "2")}}
@@ -274,7 +354,12 @@ def run_update(out: str, months_n: int, end: str) -> dict:
     ref_month = add_months(months[0], -1)
     prev = month_stats(old, ref_month) if ref_month in set(old["month"]) \
         else None
-    world = probe_month(end)["world_total_eur"]
+    world_probe = probe_month(end)
+    if not world_probe["probe_ok"]:
+        raise SystemExit(
+            f"COMEXT probe failed during update, nothing written: "
+            f"{world_probe.get('error')}")
+    world = world_probe["world_total_eur"]
     problems: list[str] = []
     for m in months:
         problems += validate_month(
@@ -330,6 +415,11 @@ def main(argv=None) -> int:
         print(json.dumps(decision))
         return 0
     if args.probe:
+        # Probe failure is reported in-band as status="error" with exit
+        # 0: the workflow decides (warn + retry tomorrow for transient
+        # scheduled failures; alert if manual/persistent/non-transient).
+        # A traceback here would lose the JSON contract and the gate
+        # outputs needed for issue handling.
         print(json.dumps(probe_month(expected)))
         return 0
     if args.update or not (args.gate or args.probe):
@@ -339,6 +429,13 @@ def main(argv=None) -> int:
         probe = probe_month(expected)
         if not probe["complete"]:
             print(json.dumps({"updated": False, **probe}))
+            # Explicit --update runs only after a complete gate probe,
+            # so incomplete/error here is a real failure (exit 2 ->
+            # workflow update-failure issue, issues not auto-closed).
+            # Legacy invocation: incomplete is the normal waiting state
+            # (exit 0), but a probe error is a failure (exit 2).
+            if args.update or not probe["probe_ok"]:
+                return 2
             return 0
         result = run_update(args.out, args.months, expected)
         write_vintage({

@@ -123,3 +123,110 @@ def test_month_helpers():
     assert um.add_months("2026-01", -1) == "2025-12"
     assert um.month_range("2026-11", "2027-02") == [
         "2026-11", "2026-12", "2027-01", "2027-02"]
+
+
+# ------------------------------------------------------- probe HTTP errors
+import io
+import json as _json
+import urllib.error
+
+
+class _Resp(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()
+
+
+def _http_error(code, headers=None):
+    return urllib.error.HTTPError(
+        "https://example.invalid", code, "err", headers or {}, None)
+
+
+def test_comext_query_retries_500_then_succeeds():
+    calls, sleeps = [], []
+
+    def opener(req, timeout):
+        calls.append(timeout)
+        if len(calls) < 3:
+            raise _http_error(500)
+        return _Resp(_json.dumps({"ok": True}).encode())
+
+    out = um._comext_query({"a": "b"}, opener=opener, sleep=sleeps.append)
+    assert out == {"ok": True}
+    assert len(calls) == 3 and sleeps == [2.0, 5.0]
+
+
+def test_comext_query_429_honours_retry_after_capped():
+    calls, sleeps = [], []
+
+    def opener(req, timeout):
+        calls.append(1)
+        if len(calls) == 1:
+            raise _http_error(429, {"Retry-After": "120"})
+        return _Resp(b"{}")
+
+    um._comext_query({}, opener=opener, sleep=sleeps.append)
+    assert sleeps == [30.0]
+
+
+def test_comext_query_timeout_retried_then_raises_transient():
+    sleeps = []
+
+    def opener(req, timeout):
+        raise TimeoutError("timed out")
+
+    with pytest.raises(um.ComextQueryError) as ei:
+        um._comext_query({}, attempts=3, opener=opener,
+                         sleep=sleeps.append)
+    assert ei.value.transient and ei.value.attempts == 3
+    assert sleeps == [2.0, 5.0]
+
+
+def test_comext_query_400_not_retried():
+    calls = []
+
+    def opener(req, timeout):
+        calls.append(1)
+        raise _http_error(400)
+
+    with pytest.raises(um.ComextQueryError) as ei:
+        um._comext_query({}, opener=opener, sleep=lambda s: None)
+    assert not ei.value.transient and ei.value.status == 400
+    assert len(calls) == 1
+
+
+def test_probe_http500_is_error_not_incomplete(capsys):
+    def query(params):
+        raise um.ComextQueryError("COMEXT HTTP 500 Internal Server Error",
+                                  status=500, transient=True, attempts=4)
+
+    r = um.probe_month("2026-10", query=query)
+    assert r["status"] == "error" and not r["complete"] and not r["probe_ok"]
+    assert r["missing_eu"] is None and r["http_status"] == 500
+    assert r["transient"] and r["attempts"] == 4
+
+
+def test_main_probe_error_exit0_json(monkeypatch, capsys):
+    monkeypatch.setattr(um, "probe_month", lambda m: {
+        "month": m, "status": "error", "complete": False,
+        "probe_ok": False, "error": "COMEXT HTTP 500",
+        "http_status": 500, "transient": True, "attempts": 4})
+    assert um.main(["--probe"]) == 0
+    out = _json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert out["status"] == "error"
+
+
+def test_main_update_probe_error_exit2(monkeypatch, capsys):
+    monkeypatch.setattr(um, "probe_month", lambda m: {
+        "month": m, "status": "error", "complete": False,
+        "probe_ok": False, "error": "COMEXT HTTP 500"})
+    assert um.main(["--update"]) == 2
+    # Legacy invocation: probe error also fails, incomplete waits (0).
+    assert um.main([]) == 2
+    monkeypatch.setattr(um, "probe_month", lambda m: {
+        "month": m, "status": "incomplete", "complete": False,
+        "probe_ok": True})
+    assert um.main([]) == 0
+    assert um.main(["--update"]) == 2
